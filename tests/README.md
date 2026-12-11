@@ -1,7 +1,7 @@
 # Tests & probes
 
 Manual scripts, kept out of the plugin root. They run against the real
-services (Edge TTS, OpenCode) and are not part of `npm run build`.
+services (Edge TTS, OpenCode) and are not part of `npm run build:dist`.
 
 Run from the plugin root:
 

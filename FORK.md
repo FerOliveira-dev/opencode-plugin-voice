@@ -19,21 +19,21 @@ The public fork offers only Libra for text-to-speech. The plugin checkout does n
 
 ### Command-line setup
 
-Installing the plugin never runs the model installer. After adding the plugin, run this explicit terminal command to prepare both local components:
+Install the plugin and prepare everything with one terminal command. The script asks OpenCode to download the plugin, finds that installed package in OpenCode's cache, then runs setup from those project files:
 
 ```sh
-npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm
+curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh
 ```
 
-It performs a preflight, prepares Libra and Whisper in sequence, validates both, and prints detailed progress in the terminal. It is safe to rerun: completed files are checksum-verified and reused, and partial model downloads can resume. Settings → Voice reports whether the required files are present. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.
+It installs pinned Node.js and Python runtimes locally without sudo, then prepares Libra and Whisper in sequence, validates both, and prints detailed progress. To install only the language runtimes, pipe the same script to `sh -s -- --bootstrap-only`. It is safe to rerun: completed files are checksum-verified and reused, and partial model downloads can resume. Settings → Voice reports whether the required files are present. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.
 
-The installer supports macOS Apple Silicon and Ubuntu/Linux x86_64 or aarch64 with NVIDIA/CUDA. It requires Node.js 20+ with npm/npx, Python 3.11–3.13 with venv support, Git and C/C++ development tools (Apple command-line tools on macOS). It preflights both components before installing, creates an isolated Libra environment, retrieves fixed upstream source revisions, downloads/reuses model assets from the pinned GitHub Release manifest and tests a short synthesis. Whisper setup obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against the pinned release manifest. It does not install Homebrew, system packages or drivers, and never runs sudo. Existing inconsistent model files are preserved and reported rather than overwritten.
+The installer supports macOS Apple Silicon and Ubuntu/Linux x86_64 or aarch64 with NVIDIA/CUDA. It requires Git and C/C++ development tools (Apple command-line tools on macOS); setup installs Node.js 22 and Python 3.12 under the user's local data directory. It preflights both components before installing, creates an isolated Libra environment, retrieves fixed upstream source revisions, downloads/reuses model assets from the pinned GitHub Release manifest and tests a short synthesis. Whisper setup obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against the pinned release manifest. It does not install Homebrew, system packages or drivers, and never runs sudo. Existing inconsistent model files are preserved and reported rather than overwritten.
 
 On Ubuntu, the NVIDIA driver must already work (`nvidia-smi`). Libra installs PyTorch 2.9.1 with CUDA 12.8 wheels inside its own environment and checks `torch.cuda.is_available()` before downloading model weights. Whisper additionally requires an installed CUDA Toolkit with `nvcc` on PATH and is compiled with `GGML_CUDA=ON`. Python's CUDA wheels do not replace the Toolkit needed to compile Whisper. Reserve several additional GB for PyTorch/CUDA, build files and caches. An incompatible driver/GPU is reported, not silently replaced by CPU inference. The CUDA streaming adapter uses the pinned upstream frame generator and incremental codec state; torch.compile is disabled while CUDA graph replay remains enabled by upstream. Keep the toolkit binaries on PATH when launching OpenCode.
 
 Workers are protected by a process watchdog on macOS and Linux, tracking the service and recognized OpenCode desktop ancestors. They remain separate child processes. Linux desktop launch variants and actual NVIDIA synthesis/transcription still need validation on the destination machine.
 
-For development, the same installer can be invoked directly from a checkout:
+For development, use the same one-command bootstrap. To bypass runtime bootstrapping and invoke only the Python model installer from a checkout:
 
 ```sh
 python3 tools/voice-setup-cli/install.py all --confirm
@@ -51,7 +51,7 @@ The GUI bundle is checked in under `dist/`. To rebuild:
 npm install
 npm run typecheck
 npm test
-npm run build
+npm run build:dist
 ```
 
 Model runtimes must be installed separately; selecting a local engine without its assets reports an error, not an online fallback. Do not copy an existing virtual environment between computers.

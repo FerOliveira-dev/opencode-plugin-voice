@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -51,6 +51,22 @@ test("setup status only marks models ready when every required local file is non
 test("voice-setup help explains the explicit all-model setup command", () => {
   const result = spawnSync(process.execPath, ["tools/voice-setup-cli/bin/voice-setup.js", "--help"], { encoding: "utf8" })
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /voice-setup --confirm/)
-  assert.match(result.stdout, /both local voice models/)
+  assert.match(result.stdout, /\.\/setup/)
+  assert.match(result.stdout, /both voice models/)
+})
+
+test("root setup help documents the one-command bootstrap", () => {
+  const result = spawnSync("sh", ["./setup.sh", "--help"], { encoding: "utf8" })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /opencode plugin add/)
+  assert.match(result.stdout, /setup\.sh/)
+  assert.match(result.stdout, /--bootstrap-only/)
+})
+
+test("OpenCode package ships its setup files without a Git preparation build script", () => {
+  const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
+  assert.ok(packageJson.files.includes("setup.sh"))
+  assert.ok(packageJson.files.includes("tools/voice-setup-cli/install.py"))
+  assert.equal(packageJson.scripts.build, undefined)
+  assert.equal(typeof packageJson.scripts["build:dist"], "string")
 })

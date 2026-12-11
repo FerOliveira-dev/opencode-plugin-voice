@@ -4,7 +4,7 @@ Passo a passo para publicar o plugin `opencode-plugin-voice`.
 
 ## 0. Antes de publicar (checklist)
 
-- [ ] `npm run build` passa
+- [ ] `npm run build:dist` passa
 - [ ] `npm test` passa
 - [ ] `npx --yes tsx tests/smoke.mjs` passa (ignora o assert de saída do libuv)
 - [ ] `LICENSE` (MIT) presente
@@ -39,6 +39,8 @@ git push -u origin main
 
 > O `dist/gui-experimental.cjs` é **commitado** de propósito: quem instalar via
 > `opencode plugin add github:...` não roda build.
+> O script `build:dist` mantém esse nome porque a preparação de dependências Git
+> do OpenCode pode falhar se tentar executar um script chamado `build`.
 
 ## 2. npm
 
@@ -47,7 +49,7 @@ npm publish
 ```
 
 - Se tiver 2FA, ele pede o código OTP.
-- `prepublishOnly` roda `npm run build` antes de empacotar.
+- `prepublishOnly` roda `npm run build:dist` antes de empacotar.
 - Confira o pacote sem publicar: `npm pack --dry-run` (deve listar `src/`,
   `dist/`, `tools/`, `LICENSE`, READMEs).
 

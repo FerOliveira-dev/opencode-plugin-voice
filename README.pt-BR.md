@@ -8,38 +8,25 @@ Libra TTS offline com streaming, oito vozes, estilos, normalização de fala em 
 
 ## Instalação
 
-### 1. Instale o plugin
+### Instale e prepare tudo
 
-No terminal, execute:
-
-```sh
-opencode plugin add github:FerOliveira-dev/opencode-plugin-voice
-```
-
-Use o OpenCode Desktop 2.x. Instalar o plugin **não** baixa os modelos nem prepara os runtimes.
-
-### 2. Confira os pré-requisitos
-
-O instalador de terminal oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux com NVIDIA**. No Ubuntu, o suporte CUDA é experimental.
-
-Em ambos os sistemas, tenha:
-
-- Node.js 20 ou superior, com `npm`/`npx` para executar o setup;
-- Python 3.11, 3.12 ou 3.13, com suporte a `venv`;
-- Git e ferramentas de compilação C/C++;
-- alguns GB livres para modelos, dependências e arquivos temporários.
-
-No Mac, instale também as ferramentas de linha de comando do Xcode. No Ubuntu, antes de abrir o OpenCode, confirme que o driver NVIDIA funciona com `nvidia-smi`. O Whisper com CUDA também exige o CUDA Toolkit e `nvcc` disponível no `PATH`. O instalador não instala drivers, CUDA Toolkit, Homebrew ou pacotes do sistema, e não usa `sudo`.
-
-### 3. Prepare os modelos
-
-Depois de adicionar o plugin, execute este comando explícito no terminal:
+No terminal, execute este único comando:
 
 ```sh
-npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm
+curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh
 ```
 
-Ele verifica a plataforma, o Python e as ferramentas de compilação; depois prepara e valida **Libra e Whisper**. O terminal mostra o progresso detalhado. Você pode executar o comando novamente para reparar ou retomar uma instalação interrompida; arquivos íntegros são reutilizados. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
+O comando pede ao OpenCode para instalar o plugin, localiza os arquivos do projeto baixados pelo próprio OpenCode e executa o setup dentro dessa pasta. Ele instala e valida Node.js 22 e Python 3.12 localmente, sem `sudo`, e prepara **Libra e Whisper**. Não é necessário clonar o projeto nem instalar Node.js ou Python antes. Use o OpenCode Desktop 2.x.
+
+O setup oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux com NVIDIA**. No Ubuntu, o suporte CUDA é experimental. Requer `curl`, `tar`, uma ferramenta SHA-256, Git e ferramentas de compilação C/C++. No Mac, instale as ferramentas de linha de comando do Xcode. No Ubuntu, o driver NVIDIA precisa funcionar (`nvidia-smi`), e o Whisper com CUDA exige o CUDA Toolkit com `nvcc` no `PATH`. O setup não instala drivers, Homebrew, pacotes do sistema ou compiladores, e não usa `sudo`.
+
+Para instalar apenas os runtimes locais, sem baixar modelos:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh -s -- --bootstrap-only
+```
+
+Você pode repetir o comando completo para retomar a instalação; arquivos verificados são reutilizados. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
 
 O Libra instala um ambiente Python isolado e baixa cerca de 1 GB de pesos. O Whisper baixa o modelo `large-v3-turbo-q5_0` (cerca de 547 MiB) e compila o servidor local `whisper.cpp`. No Ubuntu, o ambiente do Libra instala PyTorch com CUDA e pode baixar vários GB adicionais. A preparação pode levar algum tempo; arquivos concluídos são reutilizados e downloads parciais podem ser retomados.
 
@@ -47,7 +34,7 @@ Os arquivos ficam em `~/.local/share/opencode/voice-models/`. Não copie o `.ven
 
 ### Acesso à rede necessário
 
-O comando obtém o instalador pelo GitHub, pacotes Node pelo registro npm e dependências Python pelo PyPI e, no Ubuntu, pelo índice CUDA do PyTorch. Os modelos e checksums vêm da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). Nenhum desses downloads exige Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
+O script inicial vem de `raw.githubusercontent.com`; o OpenCode obtém o plugin do GitHub e suas dependências JavaScript do registro npm. O setup baixa Node.js da distribuição oficial, uv e Python gerenciado pelo uv, além das dependências Python do PyPI e, no Ubuntu, do índice CUDA do PyTorch. Os modelos e seus checksums vêm da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). Nenhum download de modelo ou checksum usa Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
 
 ### Ubuntu: observações importantes
 

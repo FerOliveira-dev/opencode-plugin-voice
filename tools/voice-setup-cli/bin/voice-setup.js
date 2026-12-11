@@ -47,8 +47,8 @@ function compatiblePython(candidate) {
 }
 
 if (process.argv.slice(2).some((argument) => argument === "--help" || argument === "-h")) {
-  console.log("Usage: npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm")
-  console.log("Prepares and validates both local voice models. Supports Apple Silicon macOS and Ubuntu/Linux with NVIDIA CUDA.")
+  console.log("Usage: ./setup.sh [--confirm]")
+  console.log("Bootstraps Node.js and Python locally, then prepares and validates both voice models.")
   process.exit(0)
 }
 
@@ -61,7 +61,7 @@ if (!supported) {
 
 const python = pythonCandidates().find(compatiblePython)
 if (!python) {
-  console.error("Python 3.11, 3.12 ou 3.13 com suporte a venv não encontrado. Instale uma versão compatível e tente novamente.")
+  console.error("Python 3.12 com suporte a venv não encontrado. Execute ./setup.sh na raiz do projeto para preparar os runtimes locais.")
   process.exit(1)
 }
 

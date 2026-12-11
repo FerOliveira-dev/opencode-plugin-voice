@@ -34,9 +34,12 @@
     "./rpc": "./src/rpc.ts"
   },
   "files": [
+    "setup.sh",
     "src",
     "dist",
     "tools/libra-local/*.py",
+    "tools/voice-setup-cli/bin/voice-setup.js",
+    "tools/voice-setup-cli/install.py",
     "tools/local-setup/owned-process.py",
     "tools/tts-normalize"
   ],
@@ -45,11 +48,11 @@
     "test:pocket": "node --test tests/pocket.test.mjs",
     "test:auto-read": "node --test tests/auto-read.test.mjs",
     "test:speech-queue": "node --test tests/speech-queue.test.mjs",
-    "build": "vite build",
-    "watch": "vite build --watch",
+    "build:dist": "vite build",
+    "watch:dist": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build:dist"
   },
   "dependencies": {
     "@opencode/plugin": "2.2.6",
