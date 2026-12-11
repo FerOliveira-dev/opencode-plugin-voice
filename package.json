@@ -50,7 +50,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@opencode/plugin": "2.2.6"
+    "@opencode/plugin": "2.2.6",
+    "marked": "^18.4.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

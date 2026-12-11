@@ -1,5 +1,10 @@
 // Splitter checks: nothing is lost, long replies are chunked, no 1800 cap.
-import { splitForSpeech, cleanForSpeech } from "../src/tts.ts";
+import { build } from "esbuild";
+
+const bundled = await build({ entryPoints: ["src/tts.ts"], bundle: true, platform: "node", format: "esm", write: false });
+const { splitForSpeech, cleanForSpeech } = await import(
+  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString("base64")}`
+);
 
 let fail = 0;
 const check = (name, cond, extra = "") => {
@@ -32,7 +37,8 @@ check("giant sentence keeps all words", normalize(giantChunks.join(" ")) === nor
 const markdown = "## Título\n\n**Negrito** e `código`.\n\n```js\nconsole.log('x')\n```\n\nFim.";
 const mdChunks = splitForSpeech(markdown);
 check("markdown is cleaned", mdChunks.every((chunk) => !chunk.includes("```") && !chunk.includes("**")), JSON.stringify(mdChunks));
-check("code block becomes words", mdChunks.some((chunk) => chunk.includes("code block")));
+check("code block is omitted", mdChunks.every((chunk) => !chunk.includes("console.log") && !chunk.includes("code block")), JSON.stringify(mdChunks));
+check("prose survives the code block", mdChunks.includes("Negrito e código."), JSON.stringify(mdChunks));
 
 const table = "| Recurso | Status |\n|---|---|\n| **Sem limite** | ✅ |\n| Streaming | ✅ |\n\nTexto depois da tabela.";
 const tableChunks = splitForSpeech(table);
@@ -41,6 +47,10 @@ check("table rows are dropped", tableChunks.length === 1 && !tableChunks[0].incl
 const heading = "## O que entrou\n\nParágrafo normal.";
 const headingChunks = splitForSpeech(heading);
 check("heading marker is dropped", headingChunks[0] === "O que entrou", JSON.stringify(headingChunks));
+
+const numbered = "1. Build\n2. Test";
+const numberedChunks = splitForSpeech(numbered);
+check("numbered list has no English ordinals", numberedChunks.every((chunk) => !/\b(?:One|Two)\./.test(chunk)), JSON.stringify(numberedChunks));
 
 const empty = splitForSpeech("   \n\n  ");
 check("empty text yields no chunks", empty.length === 0);

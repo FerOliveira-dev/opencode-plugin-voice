@@ -12,13 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from speech_text import normalize_speech
-
 
 def prepare_text(chunks):
-    text = " ".join(chunk for chunk in chunks if any(c.isalnum() for c in chunk))
-    return normalize_speech(text)
+    return " ".join(chunk for chunk in chunks if any(c.isalnum() for c in chunk))
 
 
 def main():
@@ -82,7 +78,7 @@ def main():
         if type(gap) not in (int, float) or not math.isfinite(gap) or not 0 <= gap <= 10:
             raise ValueError("Intervalo Libra inválido")
         sampling = replace(model.cfg.sampling, temperature=temperature)
-        text = prepare_text(chunks) if lang == "pt" else " ".join(chunks)
+        text = prepare_text(chunks)
         if not text and not request.get("warm"):
             raise ValueError("Não há texto para ler")
         timings.clear()

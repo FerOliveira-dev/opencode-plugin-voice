@@ -91,7 +91,7 @@ def prepare_libra(base):
         run([str(python), "-m", "pip", "install", "torch==2.9.1", "--index-url", "https://download.pytorch.org/whl/cu128"])
         run([str(python), "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch não inicializou CUDA; confira driver/GPU' "])
         run([str(python), "-m", "pip", "install", "safetensors>=0.4"])
-    run([str(python), "-m", "pip", "install", str(source), "num2words"])
+    run([str(python), "-m", "pip", "install", str(source)])
     report("Baixando/reutilizando pesos oficiais do Libra (~1 GB)")
     # The upstream downloader uses its cache to resume/reuse completed assets.
     run([str(python), "-c", "from libra_tts.config import model_dir; import shutil; from pathlib import Path; "

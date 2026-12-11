@@ -1,54 +1,92 @@
-import type { TtsSettings } from "./settings"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { marked, type Token } from "marked"
+import { initSync } from "../tools/tts-normalize/tts_normalize.js"
 import { synthesizePocket } from "./pocket"
+import type { TtsSettings } from "./settings"
+import { applySpeechRules, expandSymbols, expandUnits } from "./speech-rules"
 
-/** Markdown removal that keeps line breaks, so headings and tables clean per line. */
-function stripMarkdown(text: string): string {
-  return text
-    .replace(/```[\s\S]*?```/g, " code block ")
-    .replace(/~~~[\s\S]*?~~~/g, " code block ")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/(\*|_)(.*?)\1/g, "$2")
-    .replace(/^>\s?/gm, "")
-    .replace(/^[-*+]\s+/gm, "")
-    .replace(/^\s*\|.*\|\s*$/gm, "")
-    // Emoji and symbol glyphs are not spoken; Edge can also drop the stream on
-    // some of them. Keep only real words and punctuation.
-    .replace(/\p{Extended_Pictographic}/gu, " ")
-    .replace(/[\uFE0F\u200D]/g, "")
-    .replace(/[✅✔✓☑→←↑↓•]/g, " ")
+/**
+ * Text normalization is delegated to tts-normalize (MIT, WebAssembly), the
+ * normalizer used by pocket-tts-server. It writes numbers, dates, times,
+ * money and abbreviations as words in the target language. It does not
+ * invent spoken labels for Markdown, so `marked` only extracts the prose.
+ */
+function wasmPath(): string {
+  if (import.meta.url.startsWith("file:")) {
+    return fileURLToPath(new URL("../tools/tts-normalize/tts_normalize.wasm", import.meta.url))
+  }
+  return join(process.cwd(), "tools/tts-normalize/tts_normalize.wasm")
+}
+
+const normalizer = initSync(readFileSync(wasmPath()))
+
+function collect(tokens: Token[], out: string[]): void {
+  for (const token of tokens) {
+    switch (token.type) {
+      case "space":
+        out.push("\n\n")
+        break
+      // Tables and fenced code are layout, not speech.
+      case "table":
+      case "code":
+      case "hr":
+      case "html":
+      case "def":
+      case "image":
+        break
+      case "list":
+        for (const item of token.items) {
+          collect(item.tokens, out)
+          out.push("\n\n")
+        }
+        break
+      case "paragraph":
+      case "heading":
+      case "blockquote":
+        if ("tokens" in token && token.tokens) collect(token.tokens, out)
+        else if ("text" in token && typeof token.text === "string") out.push(token.text)
+        out.push("\n")
+        break
+      case "br":
+        out.push("\n")
+        break
+      default:
+        if ("tokens" in token && token.tokens) collect(token.tokens, out)
+        else if ("text" in token && typeof token.text === "string") out.push(token.text)
+    }
+  }
+}
+
+/** Markdown in, plain prose out. No spoken labels are added. */
+export function stripMarkdown(text: string): string {
+  const tokens = marked.lexer(text.replace(/\r\n?/g, "\n"), { gfm: true })
+  const out: string[] = []
+  collect(tokens, out)
+  return out
+    .join("")
     .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim()
 }
 
-/** Strips Markdown so the engine reads words instead of symbols. */
-export function cleanForSpeech(text: string): string {
-  return stripMarkdown(text)
-    .replace(/\s*\n\s*/g, " ")
-    .trim()
+/** Normalizes numbers, dates, money and abbreviations through tts-normalize. */
+export function normalizeForSpeech(text: string, language = "pt-BR"): string {
+  return normalizer.normalize(text, language === "auto" || !language ? "pt-BR" : language)
 }
 
-export function cleanForLibra(text: string): string {
-  return cleanForSpeech(text
-    .replace(/\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)\s+`?(https?:\/\/[^\s`]+|\/[^\s`]+)`?/g, (_match, method: string, path: string) => method + (/[.!?,;:]$/.test(path) ? path.slice(-1) : ""))
-    .replace(/```[^\n]*\n[\s\S]*?(?:```|$)/g, " ")
-    .replace(/~~~[^\n]*\n[\s\S]*?(?:~~~|$)/g, " ")
-    .replace(/!==|!=|<=|>=/g, (operator) => ({ "!==": " diferente de ", "!=": " diferente de ", "<=": " menor ou igual a ", ">=": " maior ou igual a " })[operator]!)
-    .replace(/^\s*(?:[-*]\s*)?\*{0,2}Branch\*{0,2}:.*$/gmi, "")
-    .replace(/\b(branch)\s+`?[^\s`,]*\/[^\s`,]+`?/gi, "$1")
-    .replace(/`([^`]+)`/g, (_match, value: string) => /[{}();=]/.test(value) ? " " : /[/\\]|\.(?:php|tsx?|jsx?|py|json|wav|md|ya?ml|onnx)\b/i.test(value) ? "código" : value)
-    .replace(/https?:\/\/[^\s<>`]+/g, "link")
-    .replace(/["“]([^"”\n]*\/[^"”\n]*)["”]/g, "código")
-    .replace(/(?<![\p{L}\p{N}_])(?:~\/|\/|\.\.?\/)[^\s<>`]+/gu, (value) => "código" + (/[.!?,;:]$/.test(value) ? value.slice(-1) : ""))
-    .replace(/(?<![\p{L}\p{N}_])(?:[\w.@~-]+\/)+[\w.-]+\.(?:php|tsx?|jsx?|py|json|wav|md|ya?ml|onnx)(?::\d+)?/gu, "código")
-    .replace(/\b[\w.-]+\.(?:php|tsx?|jsx?|py|json|wav|md|ya?ml|onnx)(?::\d+)?\b/gi, "código")
-    .replace(/^\s*(?:Arquivo|File):\s*$/gmi, "")
-    .replace(/(?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu, " ")
-    .replace(/([^\s.!?:;])\s*\n+/g, "$1.\n"))
+/**
+ * The text that should reach Libra: prose without Markdown, normalized for
+ * speech. PT-BR also gets the manual layer: paths become words, units run
+ * before number normalization, then the word-level rules run after it.
+ */
+export function cleanForSpeech(text: string, language = "pt-BR"): string {
+  const prose = stripMarkdown(text)
+  const portuguese = !language || language === "auto" || language.toLowerCase().startsWith("pt")
+  if (!portuguese) return normalizeForSpeech(prose, language).trim()
+  return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(prose)), language))
 }
 
 function splitLongSentence(sentence: string, maxChars: number): string[] {
@@ -75,10 +113,8 @@ function splitLongSentence(sentence: string, maxChars: number): string[] {
  * paragraphs, then sentences, then a hard split only for giant sentences.
  * The concatenation of the chunks preserves every spoken word.
  */
-export function splitForSpeech(text: string, maxChars = 320): string[] {
-  // Clean before splitting so headings, tables and bullets are removed while
-  // their lines are still line starts; then split paragraphs on blank lines.
-  const cleaned = stripMarkdown(text.replace(/\r\n/g, "\n"))
+export function splitForSpeech(text: string, maxChars = 320, language = "pt-BR"): string[] {
+  const cleaned = cleanForSpeech(text, language)
   const paragraphs = cleaned
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
@@ -106,18 +142,19 @@ export function splitForSpeech(text: string, maxChars = 320): string[] {
     if (current) chunks.push(current)
   }
 
-  if (!chunks.length) {
-    const fallback = cleanForSpeech(text)
-    if (fallback) chunks.push(fallback)
-  }
   return chunks
 }
+
+function speechLanguage(tts: TtsSettings): string {
+  return tts.libraLanguage && tts.libraLanguage !== "auto" ? tts.libraLanguage : "pt-BR"
+}
+
 export async function synthesize(text: string, tts: TtsSettings, signal?: AbortSignal): Promise<Buffer> {
-  return synthesizePocket([cleanForLibra(text)], signal, { engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap })
+  return synthesizePocket([cleanForSpeech(text, speechLanguage(tts))], signal, { engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap })
 }
 
 export async function streamSpeech(text: string, tts: TtsSettings, write: (chunk: Buffer) => void, signal?: AbortSignal): Promise<void> {
-  await synthesizePocket([cleanForLibra(text)], signal, {
+  await synthesizePocket([cleanForSpeech(text, speechLanguage(tts))], signal, {
     engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap,
     onAudio: (pcm) => { const header = Buffer.alloc(4); header.writeUInt32LE(pcm.length); write(Buffer.concat([header, pcm])) },
   })

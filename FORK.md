@@ -7,7 +7,7 @@ This is a modified fork of [NakamuraIA/opencode-plugin-voice](https://github.com
 - Resident offline Libra TTS worker on Apple Silicon (MLX) and experimental Ubuntu/Linux NVIDIA (CUDA), shared across locations.
 - Incremental PCM playback from one synthesis request, with cancellation and pause/resume.
 - Eight Libra voices, styles, language, pace, seed, temperature and utterance gap.
-- Portuguese speech-only normalization of numbers, units, acronyms and developer vocabulary.
+- Portuguese speech normalization of numbers, dates, money and abbreviations through `tts-normalize`, plus a small manual layer for units, durations, versions, HTTP, operators, developer terms and acronyms. Markdown tables and code blocks are omitted.
 - Shared FIFO for manual and automatic reading across open sessions, with dictation hold.
 - Native header toggle for automatic reading and configurable shortcut (Ctrl + Shift + A by default).
 - Plugin volume from 0 to 100 percent.
@@ -53,7 +53,7 @@ Model runtimes must be installed separately; selecting a local engine without it
 
 ### Libra runtime layout
 
-The worker selects MLX on macOS Apple Silicon or CUDA on Linux. Its Python environment needs the selected backend, NumPy, num2words and the dependencies of the upstream Libra frontend. It loads the upstream Python source and model assets from:
+The worker selects MLX on macOS Apple Silicon or CUDA on Linux. Its Python environment needs the selected backend, NumPy and the dependencies of the upstream Libra frontend. It loads the upstream Python source and model assets from:
 
 ```text
 ~/.local/share/opencode/voice-models/
@@ -68,7 +68,7 @@ The worker selects MLX on macOS Apple Silicon or CUDA on Linux. Its Python envir
 
 Obtain the runtime source from [ekambrar100/Libra-TTS](https://github.com/ekambrar100/Libra-TTS) and assets from [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS). Follow their installation instructions and review their licenses separately. These assets are not redistributed here. Windows and CPU-only Linux are not supported by this installer.
 
-Portuguese (`pt`) keeps speech normalization enabled. Other languages and automatic detection do not apply Portuguese phonetic hints. Pace requires a style. Normalization never edits the written response. The generated audio remains dependent on the model; pronunciation hints do not guarantee a Brazilian accent.
+The plugin normalizes prose before sending it to Libra: Markdown is parsed by `marked` and its tables/code blocks are omitted, then `tts-normalize` writes numbers, dates, money and abbreviations as words in the selected language. For PT-BR, `src/speech-rules.ts` adds what the library does not cover: storage units, durations, versions, `HTTP`/`HTTPS`, operators, `snake_case`, developer terms, curated pronunciation and acronym spelling, while protecting paths and file names. Units run before number normalization, word rules after it, so nothing is normalized twice. The worker only joins and synthesizes the resulting chunks. Pace requires a style. Normalization never edits the written response shown in the interface. The generated audio remains dependent on the model.
 
 ### Privacy and providers
 
@@ -76,14 +76,13 @@ Libra runs offline after installation. OpenRouter, Groq and configured OpenAI-co
 
 ## Tests
 
-JavaScript tests include worker transport, PCM playback, automatic reading, dictation reliability, FIFO behavior and settings. Python normalization tests require NumPy and num2words:
+JavaScript tests include Markdown/PT-BR normalization, worker transport, PCM playback, automatic reading, dictation reliability, FIFO behavior and settings. Python installer and CUDA streaming tests require NumPy:
 
 ```sh
-python -m unittest discover -s tests -p '*numbers_test.py'
 python -m unittest discover -s tests -p 'local_setup_test.py'
 python -m unittest discover -s tests -p 'cuda_streaming_test.py'
 ```
 
 ## Licensing
 
-Plugin code is distributed under the original MIT license. Third-party runtimes, dependencies and model weights keep their own licenses. Do not assume the plugin license applies to those assets.
+Plugin code is distributed under the original MIT license. Third-party runtimes, dependencies and model weights keep their own licenses. The vendored `tools/tts-normalize` WebAssembly is MIT, © 2026 Paradoxe Ngwasi; see its README and LICENSE. Do not assume the plugin license applies to those assets.

@@ -272,10 +272,11 @@ export default Plugin.define({
       },
 
       speakPlan: async (input, call) => {
-        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
+        const settings = await loadSettings(ctx)
+        if (!settings.enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { text } = input as { text: string }
         try {
-          const chunks = splitForSpeech(text)
+          const chunks = splitForSpeech(text, 320, settings.tts.libraLanguage)
           if (!chunks.length) throw new Error("Nothing to read aloud")
           return { chunks }
         } catch (error) {

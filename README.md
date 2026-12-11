@@ -15,4 +15,4 @@ npm test
 npm run build
 ```
 
-Python normalization tests require NumPy and num2words. OpenCode Desktop 2.x is required; the GUI API is experimental.
+Python installer and CUDA streaming tests require NumPy. OpenCode Desktop 2.x is required; the GUI API is experimental.
