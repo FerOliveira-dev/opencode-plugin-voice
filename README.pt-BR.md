@@ -36,7 +36,7 @@ No Mac, instale também as ferramentas de linha de comando do Xcode. No Ubuntu, 
 Depois de adicionar o plugin, execute este comando explícito no terminal:
 
 ```sh
-npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm
 ```
 
 Ele verifica a plataforma, o Python e as ferramentas de compilação; depois prepara e valida **Libra e Whisper**. O terminal mostra o progresso detalhado. Você pode executar o comando novamente para reparar ou retomar uma instalação interrompida; arquivos íntegros são reutilizados. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.

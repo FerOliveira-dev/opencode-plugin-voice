@@ -33,15 +33,11 @@
     "./gui-experimental": "./dist/gui-experimental.cjs",
     "./rpc": "./src/rpc.ts"
   },
-  "bin": {
-    "voice-setup": "./bin/voice-setup.js"
-  },
   "files": [
-    "bin",
     "src",
     "dist",
     "tools/libra-local/*.py",
-    "tools/local-setup/*.py",
+    "tools/local-setup/owned-process.py",
     "tools/tts-normalize"
   ],
   "scripts": {

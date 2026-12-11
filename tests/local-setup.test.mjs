@@ -49,7 +49,7 @@ test("setup status only marks models ready when every required local file is non
 })
 
 test("voice-setup help explains the explicit all-model setup command", () => {
-  const result = spawnSync(process.execPath, ["bin/voice-setup.js", "--help"], { encoding: "utf8" })
+  const result = spawnSync(process.execPath, ["tools/voice-setup-cli/bin/voice-setup.js", "--help"], { encoding: "utf8" })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /voice-setup --confirm/)
   assert.match(result.stdout, /both local voice models/)

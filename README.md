@@ -34,7 +34,7 @@ On Mac, install the Xcode Command Line Tools. On Ubuntu, verify that the NVIDIA 
 Run this explicit setup command in a terminal after adding the plugin:
 
 ```sh
-npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm
 ```
 
 It preflights the platform, Python and build tools, then prepares and validates **both Libra and Whisper**. The terminal shows detailed output. You can rerun it to repair or resume an interrupted setup; verified files are reused. The Settings → Voice page only reports whether the required files are present.

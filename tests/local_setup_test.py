@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location("installer", Path(__file__).parent.parent / "tools/local-setup/install.py")
+spec = importlib.util.spec_from_file_location("installer", Path(__file__).parent.parent / "tools/voice-setup-cli/install.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 

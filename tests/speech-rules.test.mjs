@@ -94,7 +94,7 @@ test("caminhos viram palavras, sem símbolo nenhum", () => {
   assert.equal(expandSymbols("tests/speech-rules.test.mjs"), "speech rules test")
   assert.equal(expandSymbols("src/tts.ts"), "tts")
   assert.equal(expandSymbols("~/Downloads/sample.wav"), "sample")
-  assert.equal(expandSymbols("./tools/local-setup/install.py"), "install")
+  assert.equal(expandSymbols("./tools/voice-setup-cli/install.py"), "install")
   assert.equal(expandSymbols("C:\\Users\\fernando\\main.ts"), "main")
   assert.equal(expandSymbols("package-lock.json"), "package lock")
   assert.equal(expandSymbols("src/components"), "src components")

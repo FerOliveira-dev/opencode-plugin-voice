@@ -47,7 +47,7 @@ function compatiblePython(candidate) {
 }
 
 if (process.argv.slice(2).some((argument) => argument === "--help" || argument === "-h")) {
-  console.log("Usage: npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm")
+  console.log("Usage: npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm")
   console.log("Prepares and validates both local voice models. Supports Apple Silicon macOS and Ubuntu/Linux with NVIDIA CUDA.")
   process.exit(0)
 }
@@ -65,7 +65,7 @@ if (!python) {
   process.exit(1)
 }
 
-const installer = fileURLToPath(new URL("../tools/local-setup/install.py", import.meta.url))
+const installer = fileURLToPath(new URL("../install.py", import.meta.url))
 const child = spawn(python, [installer, "all", ...process.argv.slice(2)], {
   env: environment,
   stdio: "inherit",

@@ -1,4 +1,4 @@
-"""Explicit, resumable preparation. Never invoked by package installation."""
+"""Explicit, resumable setup for the Libra and Whisper local runtimes."""
 import argparse
 import hashlib
 import json

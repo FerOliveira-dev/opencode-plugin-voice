@@ -22,7 +22,7 @@ The public fork offers only Libra for text-to-speech. The plugin checkout does n
 Installing the plugin never runs the model installer. After adding the plugin, run this explicit terminal command to prepare both local components:
 
 ```sh
-npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm
 ```
 
 It performs a preflight, prepares Libra and Whisper in sequence, validates both, and prints detailed progress in the terminal. It is safe to rerun: completed files are checksum-verified and reused, and partial model downloads can resume. Settings → Voice reports whether the required files are present. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.
@@ -36,7 +36,7 @@ Workers are protected by a process watchdog on macOS and Linux, tracking the ser
 For development, the same installer can be invoked directly from a checkout:
 
 ```sh
-python3 tools/local-setup/install.py all --confirm
+python3 tools/voice-setup-cli/install.py all --confirm
 ```
 
 For a non-destructive clean-install test, pass `--destination /path/to/isolated-directory`. The plugin continues using its normal runtime directory until explicitly configured otherwise. The private Whisper server is stored at `whisper-cpp/bin/whisper-server` under the runtime directory.
