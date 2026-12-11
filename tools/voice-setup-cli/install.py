@@ -1,14 +1,22 @@
 """Explicit, resumable setup for the Libra and Whisper local runtimes."""
 import argparse
 import hashlib
+import http.client
+import io
 import json
 import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.request
+import uuid
+import wave
+import zipfile
 from pathlib import Path
 
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
@@ -21,7 +29,14 @@ LIBRA_SOURCE_FILES = ("__init__.py", "api.py", "config.py", "frontend.py", "prom
 LIBRA_MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors", "codec.safetensors",
                      "frontend/en_lexicon.tsv", "frontend/en_acronyms.txt", "frontend/zh_rare_tokens.json")
 WHISPER_MODEL_FILE = "ggml-large-v3-turbo-q5_0.bin"
-CUDA_DEFAULT_ROOTS = ("/usr/local/cuda", "/opt/cuda")
+WHISPER_RUNTIME_VERSION = "0.0.12"
+WHISPER_RUNTIME_URL = f"https://github.com/OpenWhispr/whisper.cpp/releases/download/{WHISPER_RUNTIME_VERSION}"
+WHISPER_RUNTIMES = {
+    ("Linux", "x86_64"): ("linux-x64-cuda", "0e58fb38921b4aed3537a43435a2209fa5095e90ec11f7ab6e863eafafb9d92d", 800070911),
+    ("Darwin", "arm64"): ("darwin-arm64", "1bdd96ee22869f6ee431caab8443ae1b2dc01a44fa0f3507fe44df263a9b77f7", 1316946),
+}
+WHISPER_LICENSE_URL = f"https://raw.githubusercontent.com/OpenWhispr/whisper.cpp/{WHISPER_RUNTIME_VERSION}/LICENSE"
+WHISPER_LICENSE_SHA256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
 
 
 def missing_files(directory, names):
@@ -96,38 +111,10 @@ def backend_for(system, machine):
     raise ValueError("Suporta Mac Apple Silicon e Linux com GPU NVIDIA/CUDA.")
 
 
-def cuda_toolkit_root():
-    configured = next((os.environ[name] for name in ("CUDAToolkit_ROOT", "CUDA_HOME", "CUDA_PATH") if os.environ.get(name)), None)
-    nvcc = shutil.which("nvcc")
-    candidates = [Path(configured)] if configured else ([Path(nvcc).resolve().parent.parent] if nvcc else [])
-    if not configured:
-        candidates.extend(Path(value) for value in CUDA_DEFAULT_ROOTS)
-    for root in candidates:
-        libraries = (root / "lib64", root / "lib")
-        includes = (root / "include",)
-        targets = root / "targets"
-        if targets.is_dir():
-            libraries += tuple(targets.glob("*/lib"))
-            includes += tuple(targets.glob("*/include"))
-        if ((root / "bin/nvcc").is_file() and os.access(root / "bin/nvcc", os.X_OK)
-                and any((directory / "cuda_runtime.h").is_file() for directory in includes)
-                and any((directory / "libcudart.so").is_file() for directory in libraries)):
-            return root.resolve()
-    raise ValueError("CUDA Toolkit completo não encontrado: são necessários nvcc executável, cuda_runtime.h e libcudart.so. Configure CUDAToolkit_ROOT para a raiz do Toolkit. Um launcher nvcc de um ambiente Python não é suficiente.")
-
-
-def check_cuda(toolkit=False):
+def check_cuda():
     if not shutil.which("nvidia-smi"):
         raise ValueError("Driver NVIDIA ausente: instale o driver e confirme nvidia-smi antes de continuar.")
     run(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
-    if toolkit:
-        cuda_toolkit_root()
-
-
-def has_cxx_toolchain():
-    has_c = any(shutil.which(name) for name in ("clang", "cc", "gcc"))
-    has_cxx = any(shutil.which(name) for name in ("clang++", "c++", "g++"))
-    return has_c and has_cxx
 
 
 def report(message):
@@ -152,6 +139,9 @@ def verified_download(url, target, digest, size):
     target.parent.mkdir(parents=True, exist_ok=True)
     offset = partial.stat().st_size if partial.exists() else 0
     request = urllib.request.Request(url, headers={"Range": f"bytes={offset}-"} if offset else {})
+    report(f"Baixando {target.name} ({size / 1048576:.1f} MiB)")
+    started = time.monotonic()
+    last_report = started
     with urllib.request.urlopen(request, timeout=60) as response:
         resume = offset and response.status == 206
         if resume and not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
@@ -161,6 +151,13 @@ def verified_download(url, target, digest, size):
                 output.write(chunk)
                 if output.tell() > size:
                     raise ValueError("Download excedeu o tamanho oficial")
+                now = time.monotonic()
+                if now - last_report >= 1 or output.tell() == size:
+                    done = output.tell()
+                    speed = (done - (offset if resume else 0)) / max(now - started, 0.001) / 1048576
+                    report(f"{target.name}: {100 * done / size:.1f}% — {done / 1048576:.1f}/{size / 1048576:.1f} MiB — {speed:.1f} MiB/s")
+                    last_report = now
+    report(f"Verificando SHA-256 de {target.name}")
     with partial.open("rb") as source:
         valid = partial.stat().st_size == size and hashlib.file_digest(source, "sha256").hexdigest() == digest
     if not valid:
@@ -207,45 +204,142 @@ def prepare_libra(base):
 
 def prepare_whisper(base):
     backend = backend_for(platform.system(), platform.machine())
+    runtime = whisper_runtime()
     directory = base / "whisper-cpp"
-    executable = directory / "bin/whisper-server"
     if backend == "cuda":
-        check_cuda(toolkit=not executable.exists())
+        check_cuda()
     directory.mkdir(parents=True, exist_ok=True)
-    if not executable.exists():
-        if not has_cxx_toolchain():
-            raise ValueError("Instale as ferramentas de desenvolvimento C/C++ antes de compilar Whisper. Não serão instaladas silenciosamente.")
-        source = directory / "source"
-        if not source.exists():
-            report("Obtendo servidor Whisper oficial (v1.9.6)")
-            run(["git", "clone", "--depth", "1", "--branch", "v1.9.6", "https://github.com/ggml-org/whisper.cpp.git", str(source)])
-        tag = subprocess.check_output(["git", "-C", str(source), "describe", "--tags", "--exact-match"], text=True).strip()
-        if tag != "v1.9.6":
-            raise ValueError("Código Whisper existente tem outra versão; não será sobrescrito.")
-        environment = directory / ".build-env"
-        if not (environment / "bin/python").exists():
-            run([sys.executable, "-m", "venv", str(environment)])
-        report("Preparando CMake isolado para compilar o servidor")
-        run([str(environment / "bin/python"), "-m", "pip", "install", "cmake==3.31.6"])
-        cmake = str(environment / "bin/cmake")
-        build = source / "build"
-        cuda_flags = []
-        if backend == "cuda":
-            toolkit = cuda_toolkit_root()
-            report(f"Usando CUDA Toolkit completo em {toolkit}")
-            cuda_flags = ["-DGGML_CUDA=ON", f"-DCUDAToolkit_ROOT={toolkit}", f"-DCMAKE_CUDA_COMPILER={toolkit / 'bin/nvcc'}"]
-        report("Compilando whisper-server; pode levar alguns minutos")
-        run([cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *cuda_flags])
-        run([cmake, "--build", str(build), "--target", "whisper-server", "-j", "4", "--config", "Release"])
-        executable.parent.mkdir(exist_ok=True)
-        # Keep libraries alongside the server and retain the build tree (rpaths).
-        for file in (build / "bin").iterdir():
-            if file.is_file():
-                shutil.copy2(file, executable.parent / file.name)
-        if not executable.exists():
-            raise ValueError("A compilação não produziu whisper-server.")
+    executable = install_whisper_runtime(directory, runtime)
     download_model_assets("whisper", directory, (WHISPER_MODEL_FILE,))
     run([str(executable), "--help"])
+    validate_whisper_runtime(executable, directory / WHISPER_MODEL_FILE, backend)
+    manifest = {"provider": "openwhispr", "version": WHISPER_RUNTIME_VERSION, "platform": runtime[0],
+                "transport": "tcp", "executable": str(executable.relative_to(directory))}
+    pending = directory / "runtime.json.tmp"
+    pending.write_text(json.dumps(manifest) + "\n")
+    pending.replace(directory / "runtime.json")
+    report(f"Whisper OpenWhispr {WHISPER_RUNTIME_VERSION} validado e ativado; runtime anterior preservado.")
+
+
+def whisper_runtime():
+    runtime = WHISPER_RUNTIMES.get((platform.system(), platform.machine()))
+    if not runtime:
+        raise ValueError("Não há runtime Whisper pré-compilado validado para esta plataforma. Suporta Linux x64 com NVIDIA e Mac Apple Silicon; não haverá compilação nem fallback para CPU.")
+    return runtime
+
+
+def install_whisper_runtime(directory, runtime):
+    variant, digest, size = runtime
+    name = f"whisper-server-{variant}"
+    archive = directory / ".downloads" / f"{name}.zip"
+    verified_download(f"{WHISPER_RUNTIME_URL}/{name}.zip", archive, digest, size)
+    root = directory / "runtimes"
+    root.mkdir(exist_ok=True)
+    destination = root / f"openwhispr-{WHISPER_RUNTIME_VERSION}-{variant}"
+    expected = {name}
+    if variant.endswith("-cuda"):
+        expected.update(("libcudart.so.12", "libcublas.so.12", "libcublasLt.so.12", "CUDA-12.9-LICENSE.txt"))
+    with tempfile.TemporaryDirectory(prefix=".unpack-", dir=root) as temporary:
+        stage = Path(temporary) / "runtime"
+        stage.mkdir()
+        with zipfile.ZipFile(archive) as package:
+            entries = package.infolist()
+            if len(entries) != len(expected) or {entry.filename for entry in entries} != expected:
+                raise ValueError("Conteúdo inesperado no pacote de runtime Whisper.")
+            for entry in entries:
+                if entry.file_size <= 0 or entry.file_size > 2 * 1024**3 or (entry.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError("Entrada inválida no pacote de runtime Whisper.")
+                with package.open(entry) as source, (stage / entry.filename).open("wb") as target:
+                    shutil.copyfileobj(source, target)
+        (stage / name).rename(stage / "whisper-server")
+        (stage / "whisper-server").chmod(0o755)
+        # Upstream archives omit the MIT license; retrieve its pinned contents too.
+        license_file = directory / ".downloads" / "OpenWhispr-LICENSE"
+        verified_download(WHISPER_LICENSE_URL, license_file, WHISPER_LICENSE_SHA256, 1078)
+        shutil.copyfile(license_file, stage / "LICENSE")
+        if destination.exists():
+            if destination.is_symlink() or {file.name for file in destination.iterdir()} != {file.name for file in stage.iterdir()}:
+                raise ValueError(f"Runtime existente inconsistente: {destination}. Foi preservado.")
+            for file in stage.iterdir():
+                installed = destination / file.name
+                if installed.is_symlink() or not installed.is_file() or file_digest(installed) != file_digest(file):
+                    raise ValueError(f"Runtime existente inconsistente: {installed}. Foi preservado.")
+        else:
+            stage.rename(destination)
+    return destination / "whisper-server"
+
+
+def file_digest(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def validate_whisper_runtime(executable, model, backend):
+    executable, model = executable.resolve(), model.resolve()
+    report("Testando Whisper pré-compilado: carregamento na GPU e transcrição offline de silêncio.")
+    with tempfile.TemporaryDirectory(prefix="voice-whisper-check-") as temporary:
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        prefix = "/" + uuid.uuid4().hex
+        environment = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "TMPDIR") if key in os.environ}
+        with tempfile.TemporaryFile(mode="w+") as log:
+            child = subprocess.Popen([str(executable), "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
+                                      "--request-path", prefix, "--inference-path", "/v1/audio/transcriptions", "--public", temporary],
+                                     env=environment, stdout=log, stderr=log, cwd=temporary)
+            try:
+                deadline = time.monotonic() + 40
+                while True:
+                    if child.poll() is not None or time.monotonic() >= deadline:
+                        raise ValueError("Whisper não iniciou com o modelo e as bibliotecas locais.")
+                    try:
+                        status, _ = whisper_request(port, prefix + "/health")
+                        if status == 200:
+                            break
+                    except OSError:
+                        pass
+                    time.sleep(0.15)
+                public_status, _ = whisper_request(port, "/health")
+                if public_status == 200:
+                    raise ValueError("O runtime ignorou o prefixo privado das rotas.")
+                audio = io.BytesIO()
+                with wave.open(audio, "wb") as output:
+                    output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                    output.writeframes(b"\0" * 32000)
+                boundary = uuid.uuid4().hex
+                body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="silence.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
+                        + audio.getvalue() + f'\r\n--{boundary}--\r\n'.encode())
+                status, response = whisper_request(port, prefix + "/v1/audio/transcriptions", body, boundary)
+                if status != 200 or not isinstance(json.loads(response).get("text"), str):
+                    raise ValueError("Whisper não passou no teste de transcrição offline.")
+                log.seek(0)
+                diagnostic = log.read()
+                if backend == "cuda" and not re.search(r"using CUDA\d+ backend", diagnostic):
+                    raise ValueError("O runtime não confirmou uso de CUDA; fallback para CPU não será aceito.")
+                if backend == "mlx" and not re.search(r"using .*Metal.* backend", diagnostic, re.IGNORECASE):
+                    raise ValueError("O runtime não confirmou uso de Metal; fallback para CPU não será aceito.")
+            except Exception:
+                log.seek(0)
+                report(log.read()[-6000:])
+                raise
+            finally:
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def whisper_request(port, path, body=None, boundary=None):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=45 if body else 1)
+    try:
+        connection.request("POST" if body else "GET", path, body,
+                           {"Content-Type": f"multipart/form-data; boundary={boundary}"} if body else {})
+        response = connection.getresponse()
+        return response.status, response.read().decode()
+    finally:
+        connection.close()
 
 
 def preflight(components, base):
@@ -254,27 +348,18 @@ def preflight(components, base):
         raise ValueError("Use Python 3.11, 3.12 ou 3.13 para compatibilidade com os runtimes fixados.")
 
     libra_source = base / "libra-tts/source"
-    whisper_directory = base / "whisper-cpp"
-    whisper_source = whisper_directory / "source"
-    whisper_executable = whisper_directory / "bin/whisper-server"
-    whisper_needs_build = "whisper" in components and not whisper_executable.is_file()
-    needs_git = ("libra" in components and not libra_source.exists()) or (whisper_needs_build and not whisper_source.exists())
-    if (needs_git or (whisper_needs_build and whisper_source.exists())) and not shutil.which("git"):
+    if "whisper" in components:
+        whisper_runtime()
+    needs_git = "libra" in components and not libra_source.exists()
+    if needs_git and not shutil.which("git"):
         raise ValueError("Git não encontrado. Instale Git e tente novamente.")
-    if whisper_needs_build and not has_cxx_toolchain():
-        raise ValueError("Compiladores C e C++ não encontrados. Instale as ferramentas de desenvolvimento e tente novamente.")
 
     backend = backend_for(platform.system(), platform.machine())
     if backend == "cuda":
         if "libra" in components:
             check_cuda()
         if "whisper" in components:
-            check_cuda(toolkit=whisper_needs_build)
-
-    if whisper_needs_build and whisper_source.exists():
-        tag = subprocess.check_output(["git", "-C", str(whisper_source), "describe", "--tags", "--exact-match"], text=True).strip()
-        if tag != "v1.9.6":
-            raise ValueError("O código Whisper existente não é v1.9.6; ele foi preservado e não será sobrescrito.")
+            check_cuda()
 
 
 def prepare_all(base):
@@ -296,7 +381,7 @@ def main():
     args = parser.parse_args()
     if not args.confirm:
         parser.error("Downloads e instalação exigem --confirm. A execução de 'all' prepara ambos os modelos locais.")
-    base = args.destination or Path.home() / ".local/share/opencode/voice-models"
+    base = (args.destination or Path.home() / ".local/share/opencode/voice-models").expanduser().resolve()
     if args.component == "all":
         prepare_all(base)
     else:

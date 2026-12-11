@@ -1,5 +1,8 @@
 import { execFileSync, spawn, type SpawnOptionsWithoutStdio } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { existsSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 
 export function spawnOwned(command: string, args: string[], options: SpawnOptionsWithoutStdio) {
   if (!["darwin", "linux"].includes(process.platform)) return spawn(command, args, options)
@@ -12,5 +15,7 @@ export function spawnOwned(command: string, args: string[], options: SpawnOption
     pid = Number(execFileSync("/bin/ps", ["-p", String(pid), "-o", "ppid="], { encoding: "utf8" }).trim())
   }
   const script = fileURLToPath(new URL("../tools/local-setup/owned-process.py", import.meta.url))
-  return spawn("/usr/bin/python3", [script, JSON.stringify(owners), command, ...args], options)
+  const managedPython = join(homedir(), ".local/share/opencode/voice-setup/bin/python3.12")
+  const python = existsSync(managedPython) ? managedPython : "/usr/bin/python3"
+  return spawn(python, [script, JSON.stringify(owners), command, ...args], options)
 }

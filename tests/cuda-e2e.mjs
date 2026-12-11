@@ -10,10 +10,14 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { synthesizePocket, stopPocket } from "../src/pocket.ts"
 import { transcribeWhisper, stopWhisper } from "../src/whisper.ts"
+import { whisperRuntime } from "../src/whisper-runtime.ts"
 
 const LOG = "/tmp/opencode/cuda-e2e-probe.log"
 const LIBRA_DIAGNOSTIC = join(homedir(), ".local/share/opencode/log/libra-worker.log")
-const WHISPER_BIN = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/bin/whisper-server")
+function whisperAvailable() {
+  try { return existsSync(whisperRuntime(join(homedir(), ".local/share/opencode/voice-models/whisper-cpp")).executable) }
+  catch { return false }
+}
 const WHISPER_MODEL = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/ggml-large-v3-turbo-q5_0.bin")
 const options = { timeoutMs: 600_000 }
 
@@ -81,11 +85,11 @@ async function main() {
   report(`   Diagnósticos do worker: ${lastDiagnostics()}`)
 
   const deadline = Date.now() + 30 * 60_000
-  while ((!existsSync(WHISPER_BIN) || !existsSync(WHISPER_MODEL)) && Date.now() < deadline) {
+  while ((!whisperAvailable() || !existsSync(WHISPER_MODEL)) && Date.now() < deadline) {
     report("5. Aguardando whisper-server/pesos (preparação do Whisper em andamento)…")
     await delay(30_000)
   }
-  if (existsSync(WHISPER_BIN) && existsSync(WHISPER_MODEL)) {
+  if (whisperAvailable() && existsSync(WHISPER_MODEL)) {
     report(`5. Whisper loopback TTS→STT (áudio do teste 2)… GPU: ${gpus()}`)
     const whisperStarted = Date.now()
     const transcript = await transcribeWhisper(second, { language: "pt", prompt: "", temperature: 0 })

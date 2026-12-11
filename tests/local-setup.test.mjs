@@ -23,7 +23,7 @@ const REQUIRED = [
 test("supported platforms are restricted to Apple Silicon and Linux NVIDIA architectures", () => {
   assert.equal(setupSupported("darwin", "arm64"), true)
   assert.equal(setupSupported("linux", "x64"), true)
-  assert.equal(setupSupported("linux", "arm64"), true)
+  assert.equal(setupSupported("linux", "arm64"), false)
   assert.equal(setupSupported("darwin", "x64"), false)
   assert.equal(setupSupported("win32", "x64"), false)
   assert.equal(setupSupported("linux", "ia32"), false)

@@ -1,33 +1,58 @@
-import { spawn } from "node:child_process"
 import { spawnOwned } from "./owned-process.ts"
 import { randomUUID } from "node:crypto"
 import { request } from "node:http"
 import { mkdtempSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { createServer } from "node:net"
 import { setTimeout as delay } from "node:timers/promises"
+import { whisperRuntime } from "./whisper-runtime.ts"
 import type { SttSettings } from "./settings"
 
 const model = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/ggml-large-v3-turbo-q5_0.bin")
-const executable = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/bin/whisper-server")
+const root = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp")
 const endpoint = "/v1/audio/transcriptions"
 
-const workerKey = Symbol.for("nakamura-voice.whisper-worker")
+const workerKey = Symbol.for("nakamura-voice.whisper-worker.v2")
 const shared = globalThis as typeof globalThis & { [workerKey]?: ReturnType<typeof start> }
 
-function start() {
+async function localPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const reservation = createServer()
+    reservation.once("error", reject)
+    reservation.listen(0, "127.0.0.1", () => {
+      const address = reservation.address()
+      if (!address || typeof address === "string") { reservation.close(); reject(new Error("Não foi possível reservar uma porta local.")); return }
+      reservation.close((error) => error ? reject(error) : resolve(address.port))
+    })
+  })
+}
+
+async function start() {
+  const runtime = whisperRuntime(root)
+  const port = runtime.transport === "tcp" ? await localPort() : undefined
+  const prefix = runtime.transport === "tcp" ? `/${randomUUID()}` : ""
   // macOS limits Unix socket paths to 103 bytes. mkdtemp makes this directory private.
   const directory = mkdtempSync("/tmp/nk-whisper-")
   const socket = join(directory, "asr.sock")
-  const child = spawnOwned(executable, ["-m", model, "--host", socket, "--inference-path", endpoint], { stdio: "pipe" })
+  const address = port ? { hostname: "127.0.0.1", port } : { socketPath: socket }
+  const args = port ? ["--host", "127.0.0.1", "--port", String(port), "--request-path", prefix] : ["--host", socket]
+  // Never serve files from the user's current project or forward shell credentials.
+  const env = Object.fromEntries(["HOME", "PATH", "LANG", "TMPDIR"].filter((key) => process.env[key]).map((key) => [key, process.env[key]]))
+  let child: ReturnType<typeof spawnOwned>
+  try {
+    child = spawnOwned(runtime.executable, ["-m", model, ...args, "--inference-path", endpoint, "--public", directory], { stdio: "pipe", cwd: directory, env })
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  }
   child.stdout.resume()
   child.stderr.resume()
   const lifetime = new AbortController()
   const closed = new Promise<void>((resolve) => {
-    child.once("error", () => lifetime.abort(new Error(`Não foi possível iniciar ${executable}.`)))
+    child.once("error", () => lifetime.abort(new Error("Não foi possível iniciar o Whisper local. Execute o setup novamente.")))
     child.once("close", () => {
       lifetime.abort(new Error("O Whisper local encerrou. Verifique a instalação e os pesos do modelo."))
-      if (shared[workerKey]?.child === child) delete shared[workerKey]
       try { rmSync(directory, { recursive: true, force: true }) } catch { /* The worker has already exited. */ }
       resolve()
     })
@@ -36,7 +61,7 @@ function start() {
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(35_000)])
     try {
       while (!signal.aborted) {
-        const health = await call(socket, "/health", signal).catch(() => undefined)
+        const health = await call(address, prefix + "/health", signal).catch(() => undefined)
         if (health?.status === 200) return
         await delay(150, undefined, { signal })
       }
@@ -46,12 +71,22 @@ function start() {
       throw lifetime.signal.reason ?? new Error("O Whisper local não ficou pronto a tempo.")
     }
   })()
-  return { child, socket, lifetime, ready, closed }
+  void ready.catch(() => {})
+  return { child, address, prefix, lifetime, ready, closed }
 }
 
-function call(socketPath: string, path: string, signal: AbortSignal, body?: Buffer, type?: string) {
+function worker() {
+  if (shared[workerKey]) return shared[workerKey]!
+  const pending = start()
+  shared[workerKey] = pending
+  const clear = () => { if (shared[workerKey] === pending) delete shared[workerKey] }
+  void pending.then((current) => current.closed.then(clear), clear)
+  return pending
+}
+
+function call(address: { socketPath: string } | { hostname: string; port: number }, path: string, signal: AbortSignal, body?: Buffer, type?: string) {
   return new Promise<{ status: number; text: string }>((resolve, reject) => {
-    const outgoing = request({ socketPath, path, signal, method: body ? "POST" : "GET",
+    const outgoing = request({ ...address, path, signal, method: body ? "POST" : "GET",
       headers: body ? { "Content-Type": type!, "Content-Length": body.length } : undefined,
     }, (response) => {
       const chunks: Buffer[] = []
@@ -65,11 +100,13 @@ function call(socketPath: string, path: string, signal: AbortSignal, body?: Buff
 }
 
 export async function warmWhisper(): Promise<void> {
-  await (shared[workerKey] ??= start()).ready
+  await (await worker()).ready
 }
 
 export async function stopWhisper(): Promise<void> {
-  const current = shared[workerKey]
+  const pending = shared[workerKey]
+  if (!pending) return
+  const current = await pending.catch(() => undefined)
   if (!current) return
   current.child.kill("SIGKILL")
   await current.closed
@@ -77,7 +114,7 @@ export async function stopWhisper(): Promise<void> {
 
 export async function transcribeWhisper(audio: Buffer, settings: SttSettings, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
-  const current = shared[workerKey] ??= start()
+  const current = await worker()
   await current.ready
   const requestSignal = AbortSignal.any([current.lifetime.signal, AbortSignal.timeout(43_000), ...(signal ? [signal] : [])])
   requestSignal.throwIfAborted()
@@ -91,7 +128,7 @@ export async function transcribeWhisper(audio: Buffer, settings: SttSettings, si
     audio,
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ])
-  const result = await call(current.socket, endpoint, requestSignal, body, `multipart/form-data; boundary=${boundary}`)
+  const result = await call(current.address, current.prefix + endpoint, requestSignal, body, `multipart/form-data; boundary=${boundary}`)
   if (result.status !== 200) throw new Error(`Whisper local: HTTP ${result.status} ao transcrever.`)
   const payload = JSON.parse(result.text) as { text?: unknown }
   if (typeof payload.text !== "string") throw new Error("O Whisper local devolveu uma transcrição inválida.")

@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { whisperRuntime } from "./whisper-runtime.ts"
 
 export interface SetupStatus {
   supported: boolean
@@ -29,14 +30,16 @@ function fileAvailable(path: string): boolean {
 }
 
 export function setupSupported(platform: string, arch: string): boolean {
-  return (platform === "darwin" && arch === "arm64") || (platform === "linux" && ["x64", "arm64"].includes(arch))
+  return (platform === "darwin" && arch === "arm64") || (platform === "linux" && arch === "x64")
 }
 
 export function setupStatus(root = join(homedir(), ".local/share/opencode/voice-models")): SetupStatus {
+  let executable = ""
+  try { executable = whisperRuntime(join(root, "whisper-cpp")).executable } catch { /* Invalid runtimes are not ready. */ }
   return {
     supported: setupSupported(process.platform, process.arch),
     libraReady: LIBRA_FILES.every((path) => fileAvailable(join(root, path))),
-    whisperReady: fileAvailable(join(root, "whisper-cpp/bin/whisper-server")) &&
+    whisperReady: fileAvailable(executable) &&
       fileAvailable(join(root, "whisper-cpp/ggml-large-v3-turbo-q5_0.bin")),
   }
 }

@@ -122,7 +122,6 @@ clean_env() {
     HTTP_PROXY="${HTTP_PROXY:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" ALL_PROXY="${ALL_PROXY:-}" NO_PROXY="${NO_PROXY:-}" \
     http_proxy="${http_proxy:-}" https_proxy="${https_proxy:-}" all_proxy="${all_proxy:-}" no_proxy="${no_proxy:-}" \
     SSL_CERT_FILE="${SSL_CERT_FILE:-}" CURL_CA_BUNDLE="${CURL_CA_BUNDLE:-}" \
-    CUDAToolkit_ROOT="${CUDAToolkit_ROOT:-}" CUDA_HOME="${CUDA_HOME:-}" CUDA_PATH="${CUDA_PATH:-}" \
     "$@"
 }
 
@@ -130,7 +129,7 @@ download() {
   url=$1
   target=$2
   if command -v curl >/dev/null 2>&1; then
-    clean_env curl -q --fail --location --retry 3 --silent --show-error --output "$target" "$url"
+    clean_env curl -q --fail --location --retry 3 --progress-bar --show-error --output "$target" "$url"
   elif command -v wget >/dev/null 2>&1; then
     clean_env wget --quiet --output-document="$target" "$url"
   else

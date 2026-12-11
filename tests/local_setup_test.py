@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,12 +27,11 @@ class InstallerTest(unittest.TestCase):
                 file.write_bytes(b"synthetic")
         return source
 
-    def test_whisper_build_uses_private_runtime_not_homebrew(self):
+    def test_whisper_prebuilt_does_not_require_git_compiler_or_nvcc(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             with patch.object(installer.platform, "system", return_value="Darwin"), patch.object(installer.platform, "machine", return_value="arm64"), patch.object(installer.shutil, "which", return_value=None):
-                with self.assertRaisesRegex(ValueError, "ferramentas de desenvolvimento"):
-                    installer.prepare_whisper(base)
+                installer.preflight(("whisper",), base)
             self.assertFalse((base / "whisper-cpp/bin/whisper-server").exists())
     def test_completed_file_is_reused_without_network(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -48,6 +48,28 @@ class InstallerTest(unittest.TestCase):
                 installer.verified_download("https://example.invalid", target, "0" * 64, 9)
             self.assertEqual(target.read_bytes(), b"original")
 
+    def test_download_progress_and_checksum_are_reported(self):
+        data = b"fixture download"
+        response = io.BytesIO(data)
+        response.status = 200
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.urllib.request, "urlopen", return_value=response), patch.object(installer, "report") as report:
+            target = Path(directory) / "asset.bin"
+            installer.verified_download("https://example.invalid/asset.bin", target, hashlib.sha256(data).hexdigest(), len(data))
+            self.assertEqual(target.read_bytes(), data)
+            messages = [call.args[0] for call in report.call_args_list]
+            self.assertTrue(any("100.0%" in message and "MiB/s" in message for message in messages))
+            self.assertTrue(any("SHA-256" in message for message in messages))
+
+    def test_bad_download_digest_never_activates_partial_file(self):
+        response = io.BytesIO(b"bad")
+        response.status = 200
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.urllib.request, "urlopen", return_value=response):
+            target = Path(directory) / "asset.bin"
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                installer.verified_download("https://example.invalid", target, "0" * 64, 3)
+            self.assertFalse(target.exists())
+            self.assertTrue(target.with_name("asset.bin.part").exists())
+
     def test_backend_selection(self):
         for system, machine, expected in [("Darwin", "arm64", "mlx"), ("Linux", "x86_64", "cuda"), ("Linux", "aarch64", "cuda")]:
             with self.subTest(system=system, machine=machine):
@@ -63,55 +85,16 @@ class InstallerTest(unittest.TestCase):
             run.assert_not_called()
             self.assertFalse((Path(directory) / "libra-tts").exists())
 
-    def test_whisper_cuda_requires_toolkit(self):
-        with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()), patch.object(installer.shutil, "which", side_effect=lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None), patch.object(installer, "run") as run:
-            with self.assertRaisesRegex(ValueError, "CUDA Toolkit"):
-                installer.check_cuda(toolkit=True)
+    def test_whisper_cuda_does_not_require_toolkit(self):
+        with patch.object(installer.shutil, "which", side_effect=lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None), patch.object(installer, "run") as run:
+            installer.check_cuda()
             run.assert_called_once()
 
-    def test_cuda_toolkit_ignores_python_launcher_and_finds_complete_installation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            wrapper = base / "pyenv/bin/nvcc"
-            wrapper.parent.mkdir(parents=True)
-            wrapper.write_text("# Python launcher\n")
-            toolkit = base / "cuda"
-            for name in ("bin/nvcc", "include/cuda_runtime.h", "lib64/libcudart.so"):
-                file = toolkit / name
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text("fixture")
-            (toolkit / "bin/nvcc").chmod(0o755)
-            with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer.shutil, "which", return_value=str(wrapper)), patch.object(installer, "CUDA_DEFAULT_ROOTS", (str(toolkit),)):
-                self.assertEqual(installer.cuda_toolkit_root(), toolkit.resolve())
-
-    def test_cuda_toolkit_rejects_compiler_without_runtime_library(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for name in ("bin/nvcc", "include/cuda_runtime.h"):
-                file = root / name
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text("fixture")
-            (root / "bin/nvcc").chmod(0o755)
-            with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer.shutil, "which", return_value=str(root / "bin/nvcc")), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()):
-                with self.assertRaisesRegex(ValueError, "libcudart.so"):
-                    installer.cuda_toolkit_root()
-
-    def test_cuda_toolkit_respects_custom_root_without_nvcc_on_path(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "custom-toolkit"
-            for name in ("bin/nvcc", "targets/aarch64-linux/include/cuda_runtime.h", "targets/aarch64-linux/lib/libcudart.so"):
-                file = root / name
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text("fixture")
-            (root / "bin/nvcc").chmod(0o755)
-            for variable in ("CUDAToolkit_ROOT", "CUDA_HOME", "CUDA_PATH"):
-                with self.subTest(variable=variable), patch.dict(installer.os.environ, {variable: str(root)}, clear=True), patch.object(installer.shutil, "which", return_value=None), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()):
-                    self.assertEqual(installer.cuda_toolkit_root(), root.resolve())
-
-    def test_invalid_explicit_cuda_root_does_not_silently_select_other_toolkit(self):
-        with patch.dict(installer.os.environ, {"CUDAToolkit_ROOT": "/nonexistent/explicit-toolkit"}, clear=True), patch.object(installer.shutil, "which", return_value=None):
-            with self.assertRaisesRegex(ValueError, "CUDAToolkit_ROOT"):
-                installer.cuda_toolkit_root()
+    def test_linux_arm64_stops_before_download_instead_of_building_or_using_cpu(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="aarch64"), patch.object(installer, "verified_download") as download:
+            with self.assertRaisesRegex(ValueError, "pré-compilado"):
+                installer.preflight(("libra", "whisper"), Path(directory))
+            download.assert_not_called()
 
     def test_cuda_libra_installs_isolated_torch_and_selects_cuda_weights(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -201,21 +184,84 @@ class InstallerTest(unittest.TestCase):
                 installer.download_model_assets("whisper", Path(directory), (installer.WHISPER_MODEL_FILE,))
         download.assert_not_called()
 
-    def test_whisper_linux_build_enables_cuda(self):
+    def test_whisper_activates_versioned_runtime_only_after_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            source = base / "whisper-cpp/source"
-            (source / "build/bin").mkdir(parents=True)
-            (source / "build/bin/whisper-server").write_bytes(b"synthetic binary")
-            with patch.object(installer, "cuda_toolkit_root", return_value=Path("/fixture/cuda")), patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda") as cuda, patch.object(installer.shutil, "which", return_value="/usr/bin/cc"), patch.object(installer.subprocess, "check_output", return_value="v1.9.6"), patch.object(installer, "run") as run, patch.object(installer.urllib.request, "urlopen", side_effect=RuntimeError("stop before model download")):
-                with self.assertRaisesRegex(RuntimeError, "stop before model download"):
+            executable = base / "whisper-cpp/runtimes/openwhispr-0.0.12-linux-x64-cuda/whisper-server"
+            with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda"), patch.object(installer, "install_whisper_runtime", return_value=executable), patch.object(installer, "download_model_assets"), patch.object(installer, "run"), patch.object(installer, "validate_whisper_runtime") as validate:
+                validate.side_effect = ValueError("incompatible GPU")
+                with self.assertRaisesRegex(ValueError, "incompatible GPU"):
                     installer.prepare_whisper(base)
-            cuda.assert_called_once_with(toolkit=True)
-            self.assertTrue(any("-DGGML_CUDA=ON" in call.args[0] for call in run.call_args_list))
-            configure = next(call.args[0] for call in run.call_args_list if "-DGGML_CUDA=ON" in call.args[0])
-            self.assertIn("-DCUDAToolkit_ROOT=/fixture/cuda", configure)
-            self.assertIn("-DCMAKE_CUDA_COMPILER=/fixture/cuda/bin/nvcc", configure)
-            self.assertEqual((base / "whisper-cpp/bin/whisper-server").read_bytes(), b"synthetic binary")
+                self.assertFalse((base / "whisper-cpp/runtime.json").exists())
+                validate.side_effect = None
+                installer.prepare_whisper(base)
+            manifest = json.loads((base / "whisper-cpp/runtime.json").read_text())
+            self.assertEqual(manifest["version"], "0.0.12")
+            self.assertEqual(manifest["transport"], "tcp")
+
+    def test_runtime_archive_extraction_is_pinned_and_preserves_old_server(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "bin/whisper-server"
+            old.parent.mkdir()
+            old.write_bytes(b"old server")
+            def download(url, target, digest, size):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if url == installer.WHISPER_LICENSE_URL:
+                    target.write_bytes(b"MIT fixture")
+                else:
+                    self.assertIn("/0.0.12/whisper-server-darwin-arm64.zip", url)
+                    self.assertEqual(digest, installer.WHISPER_RUNTIMES[("Darwin", "arm64")][1])
+                    with zipfile.ZipFile(target, "w") as package:
+                        package.writestr("whisper-server-darwin-arm64", b"new server")
+            with patch.object(installer, "verified_download", side_effect=download):
+                executable = installer.install_whisper_runtime(root, installer.WHISPER_RUNTIMES[("Darwin", "arm64")])
+                self.assertEqual(executable.read_bytes(), b"new server")
+                self.assertEqual(old.read_bytes(), b"old server")
+                self.assertEqual(installer.install_whisper_runtime(root, installer.WHISPER_RUNTIMES[("Darwin", "arm64")]), executable)
+                executable.write_bytes(b"modified")
+                with self.assertRaisesRegex(ValueError, "preservado"):
+                    installer.install_whisper_runtime(root, installer.WHISPER_RUNTIMES[("Darwin", "arm64")])
+                self.assertEqual(executable.read_bytes(), b"modified")
+
+    def test_runtime_archive_rejects_traversal_before_extraction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def download(url, target, digest, size):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(target, "w") as package:
+                    package.writestr("../escape", b"bad")
+            with patch.object(installer, "verified_download", side_effect=download):
+                with self.assertRaisesRegex(ValueError, "Conteúdo inesperado"):
+                    installer.install_whisper_runtime(root, installer.WHISPER_RUNTIMES[("Darwin", "arm64")])
+            self.assertFalse((root / "escape").exists())
+
+    def test_runtime_validation_requires_gpu_and_always_stops_the_process(self):
+        for backend, diagnostic, succeeds in [("cuda", "using CUDA0 backend", True), ("cuda", "using CPU backend", False), ("mlx", "using Metal backend", True)]:
+            with self.subTest(backend=backend, diagnostic=diagnostic):
+                class Child:
+                    stopped = False
+                    def poll(self):
+                        return None
+                    def terminate(self):
+                        self.stopped = True
+                    def wait(self, timeout=None):
+                        return 0
+                child = Child()
+                def start(args, **options):
+                    options["stdout"].write(diagnostic)
+                    options["stdout"].flush()
+                    self.assertIn("127.0.0.1", args)
+                    self.assertNotIn("SECRET", options["env"])
+                    self.assertIn("--request-path", args)
+                    return child
+                with patch.dict(installer.os.environ, {"SECRET": "not forwarded"}), patch.object(installer.subprocess, "Popen", side_effect=start), patch.object(installer, "whisper_request", side_effect=[(200, "{}"), (404, ""), (200, '{"text":""}')]):
+                    if succeeds:
+                        installer.validate_whisper_runtime(Path("/fixture/whisper-server"), Path("/fixture/model"), backend)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "fallback"):
+                            installer.validate_whisper_runtime(Path("/fixture/whisper-server"), Path("/fixture/model"), backend)
+                self.assertTrue(child.stopped)
 
     def test_all_preflight_failure_stops_before_preparing_either_component(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(installer, "preflight", side_effect=ValueError("missing nvcc")), patch.object(installer, "prepare_libra") as libra, patch.object(installer, "prepare_whisper") as whisper:
@@ -234,14 +280,13 @@ class InstallerTest(unittest.TestCase):
             ("whisper", Path(directory)),
         ])
 
-    def test_all_preflight_finds_missing_cuda_toolkit_before_install(self):
+    def test_all_preflight_accepts_driver_without_cuda_toolkit(self):
         def which(name):
             if name in ("git", "nvidia-smi", "cc", "c++"):
                 return f"/usr/bin/{name}"
             return None
-        with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()), tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.shutil, "which", side_effect=which), patch.object(installer, "run") as run:
-            with self.assertRaisesRegex(ValueError, "CUDA Toolkit"):
-                installer.preflight(("libra", "whisper"), Path(directory))
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.shutil, "which", side_effect=which), patch.object(installer, "run") as run:
+            installer.preflight(("libra", "whisper"), Path(directory))
         self.assertEqual(run.call_count, 2, "only the NVIDIA driver checks ran")
 
     def test_cli_all_runs_combined_installer(self):

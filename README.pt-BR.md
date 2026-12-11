@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voi
 
 O comando pede ao OpenCode para instalar o plugin, localiza os arquivos do projeto baixados pelo próprio OpenCode e executa o setup dentro dessa pasta. Ele instala e valida Node.js 22 e Python 3.12 localmente, sem `sudo`, e prepara **Libra e Whisper**. Não é necessário clonar o projeto nem instalar Node.js ou Python antes. Use o OpenCode Desktop 2.x.
 
-O setup oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux com NVIDIA**. No Ubuntu, o suporte CUDA é experimental. Requer `curl`, `tar`, uma ferramenta SHA-256, Git e ferramentas de compilação C/C++. No Mac, instale as ferramentas de linha de comando do Xcode. No Ubuntu, o driver NVIDIA precisa funcionar (`nvidia-smi`), e o Whisper com CUDA exige o CUDA Toolkit com `nvcc` no `PATH`. O setup não instala drivers, Homebrew, pacotes do sistema ou compiladores, e não usa `sudo`.
+O setup oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux x64 com NVIDIA**. Requer `curl`, `tar`, uma ferramenta SHA-256 e Git. O Whisper usa um runtime pronto: não exige CMake, compilação C/C++ ou CUDA Toolkit. No Linux, continuam necessários o driver NVIDIA compatível (`nvidia-smi`) e as bibliotecas de execução C/C++ e OpenMP do sistema. O setup não instala drivers, Homebrew ou pacotes do sistema, e não usa `sudo`. Linux ARM64 não possui pacote pré-compilado suportado e gera erro explícito, sem compilar nem trocar para CPU silenciosamente. O pacote Mac é selecionado do upstream, mas ainda precisa de teste completo em hardware Mac.
 
 Para instalar apenas os runtimes locais, sem baixar modelos:
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voi
 
 Você pode repetir o comando completo para retomar a instalação; ele pede ao OpenCode para atualizar o plugin antes de executar o instalador, reutilizando os modelos já verificados. Se a atualização falhar, o setup para em vez de executar uma cópia antiga do cache. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
 
-O Libra instala um ambiente Python isolado e baixa cerca de 1 GB de pesos. O Whisper baixa o modelo `large-v3-turbo-q5_0` (cerca de 547 MiB) e compila o servidor local `whisper.cpp`. No Ubuntu, o ambiente do Libra instala PyTorch com CUDA e pode baixar vários GB adicionais. A preparação pode levar algum tempo; arquivos concluídos são reutilizados e downloads parciais podem ser retomados.
+O Libra instala um ambiente Python isolado e baixa cerca de 1 GB de pesos. O Whisper baixa o modelo `large-v3-turbo-q5_0` (cerca de 547 MiB) e o runtime fixado do [OpenWhispr 0.0.12](https://github.com/OpenWhispr/whisper.cpp/releases/tag/0.0.12). O pacote Linux CUDA tem cerca de 800 MB e inclui suas bibliotecas CUDA; o pacote Mac Metal tem cerca de 1,3 MB. O SHA-256 é verificado antes da extração, e o setup testa o carregamento do modelo e uma inferência offline antes de ativar o runtime. Servidores antigos são preservados. No Ubuntu, o Libra também instala PyTorch com CUDA e pode baixar vários GB adicionais. Os downloads mostram porcentagem, tamanho transferido e velocidade; arquivos verificados são reutilizados e downloads parciais podem ser retomados.
 
 Os arquivos ficam em `~/.local/share/opencode/voice-models/`. Não copie o `.venv` de outro computador. O comando prepara os dois componentes juntos: Libra para leitura em voz alta e Whisper para ditado local.
 
@@ -38,10 +38,9 @@ O script inicial vem de `raw.githubusercontent.com`; o OpenCode obtém o plugin 
 
 ### Ubuntu: observações importantes
 
-- A instalação verifica o driver com `nvidia-smi`; o Whisper CUDA também precisa encontrar `nvcc`.
-- A pré-checagem do Whisper exige um Toolkit completo: compilador executável, headers e `libcudart.so`. O setup procura o Toolkit do `nvcc` no `PATH` e os locais convencionais `/usr/local/cuda` e `/opt/cuda`. Para instalações em outro local, exporte `CUDAToolkit_ROOT` com a raiz do Toolkit antes de executar o comando; `CUDA_HOME` e `CUDA_PATH` também são aceitos. Uma raiz explicitamente configurada, mas incompleta, gera erro em vez de selecionar outra silenciosamente.
-- O PyTorch CUDA instalado no ambiente Python não substitui o CUDA Toolkit necessário para compilar o Whisper.
-- Mantenha os diretórios do CUDA Toolkit no `PATH` ao iniciar o OpenCode.
-- A compilação e a inferência dependem da GPU e dos drivers locais; o suporte Linux/CUDA é experimental e ainda precisa de validação em hardware real.
+- A instalação verifica o driver com `nvidia-smi`; não exige `nvcc` ou CUDA Toolkit.
+- O pacote pronto inclui bibliotecas CUDA, não o driver NVIDIA. O teste offline deve confirmar uso de CUDA; GPU ou driver incompatíveis geram erro, sem fallback para CPU.
+- A instalação e a transcrição Linux x64 CUDA foram testadas em uma RTX 4070; isso não garante compatibilidade com toda distribuição ou GPU.
+- O servidor pronto usa uma porta TCP dinâmica em `127.0.0.1`, prefixo aleatório nas rotas e uma pasta privada vazia para arquivos estáticos. Não fica exposto à rede local, mas isso não é autenticação contra outros processos/usuários da máquina. Servidores antigos continuam usando socket Unix.
 
 Para detalhes de privacidade, funcionamento dos workers, testes e layout dos arquivos, consulte [FORK.md](FORK.md). Os runtimes e os pesos mantêm licenças próprias; veja também a seção de [licenciamento](FORK.md#licensing).
