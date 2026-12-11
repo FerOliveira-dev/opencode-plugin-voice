@@ -11,6 +11,19 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTest(unittest.TestCase):
+    def libra_fixture(self, base, model=True):
+        source = base / "libra-tts/source"
+        for name in [*installer.LIBRA_SOURCE_FILES, "mlx_backend.py", "torch_backend.py"]:
+            file = source / "libra_tts" / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("# synthetic fixture\n")
+        if model:
+            for name in installer.LIBRA_MODEL_FILES:
+                file = base / "libra-tts/model" / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"synthetic")
+        return source
+
     def test_whisper_build_uses_private_runtime_not_homebrew(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
@@ -57,15 +70,61 @@ class InstallerTest(unittest.TestCase):
     def test_cuda_libra_installs_isolated_torch_and_selects_cuda_weights(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            (base / "libra-tts/source").mkdir(parents=True)
+            self.libra_fixture(base)
             with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda"), patch.object(installer.subprocess, "check_output", return_value=installer.LIBRA_REVISION), patch.object(installer, "run") as run:
                 installer.prepare_libra(base)
             commands = [call.args[0] for call in run.call_args_list]
             torch = next(command for command in commands if "torch==2.9.1" in command)
             self.assertEqual(torch[0], str(base / "libra-tts/.venv/bin/python"))
             self.assertIn("https://download.pytorch.org/whl/cu128", torch)
-            self.assertTrue(any("model_dir('Ekam/Libra-TTS','cuda')" in part for command in commands for part in command))
+            self.assertFalse(any("model_dir('Ekam/Libra-TTS'" in part for command in commands for part in command))
             self.assertTrue(any("backend='cuda'" in part for command in commands for part in command))
+
+    def test_existing_source_without_git_or_package_metadata_is_reused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = self.libra_fixture(base)
+            with patch.object(installer.platform, "system", return_value="Darwin"), patch.object(installer.platform, "machine", return_value="arm64"), patch.object(installer.subprocess, "check_output", side_effect=AssertionError("git forbidden")), patch.object(installer, "run") as run:
+                installer.prepare_libra(base)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertFalse(any(command[0] == "git" for command in commands))
+            self.assertFalse(any("model_dir('Ekam/Libra-TTS'" in part for command in commands for part in command))
+            self.assertTrue(any("mlx>=0.29" in command for command in commands))
+            self.assertEqual((source / "libra_tts/api.py").read_text(), "# synthetic fixture\n")
+
+    def test_incomplete_source_reports_missing_file_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = self.libra_fixture(base)
+            (source / "libra_tts/api.py").unlink()
+            with self.assertRaisesRegex(ValueError, "libra_tts/api.py"):
+                installer.validate_libra_source(source, "mlx")
+            self.assertTrue((source / "libra_tts/config.py").exists())
+
+    def test_incomplete_model_downloads_only_missing_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = self.libra_fixture(base)
+            model = base / "libra-tts/model"
+            (model / "frontend/en_acronyms.txt").unlink()
+            def download(command):
+                compile(command[2], "download", "exec")
+                self.assertEqual(command[5:], ["frontend/en_acronyms.txt"])
+                (model / "frontend/en_acronyms.txt").write_bytes(b"downloaded")
+            with patch.object(installer, "run", side_effect=download):
+                installer.prepare_libra_model("python", source, base / "libra-tts", "mlx")
+            self.assertEqual((model / "model.safetensors").read_bytes(), b"synthetic")
+
+    def test_empty_local_model_is_preserved_without_downloading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = self.libra_fixture(base)
+            file = base / "libra-tts/model/model.safetensors"
+            file.write_bytes(b"")
+            with patch.object(installer, "run") as run, self.assertRaisesRegex(ValueError, "inconsistentes"):
+                installer.prepare_libra_model("python", source, base / "libra-tts", "mlx")
+            run.assert_not_called()
+            self.assertEqual(file.read_bytes(), b"")
 
     def test_whisper_linux_build_enables_cuda(self):
         with tempfile.TemporaryDirectory() as directory:

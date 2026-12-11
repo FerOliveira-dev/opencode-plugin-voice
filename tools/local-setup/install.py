@@ -11,6 +11,46 @@ import urllib.request
 from pathlib import Path
 
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
+LIBRA_SOURCE_FILES = ("__init__.py", "api.py", "config.py", "frontend.py", "prompt.py")
+LIBRA_MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors", "codec.safetensors",
+                     "frontend/en_lexicon.tsv", "frontend/en_acronyms.txt", "frontend/zh_rare_tokens.json")
+
+
+def missing_files(directory, names):
+    return [name for name in names if not (directory / name).is_file() or (directory / name).stat().st_size == 0]
+
+
+def validate_libra_source(source, backend):
+    names = [f"libra_tts/{name}" for name in LIBRA_SOURCE_FILES]
+    names.append(f"libra_tts/{'torch' if backend == 'cuda' else 'mlx'}_backend.py")
+    missing = missing_files(source, names)
+    if missing:
+        raise ValueError("Código Libra incompleto; arquivos ausentes ou vazios: " + ", ".join(missing) + ". Os arquivos existentes foram preservados.")
+
+
+def prepare_libra_model(python, source, directory, backend):
+    target = directory / "model"
+    missing = missing_files(target, LIBRA_MODEL_FILES)
+    if not missing:
+        report("Reutilizando pesos locais do Libra; sem consultar o Hugging Face")
+        return
+    inconsistent = [name for name in missing if (target / name).exists()]
+    if inconsistent:
+        raise ValueError("Arquivos locais Libra vazios ou inconsistentes; preservados: " + ", ".join(inconsistent))
+    report("Baixando/reutilizando arquivos ausentes do Libra: " + ", ".join(missing))
+    run([str(python), "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+         "from libra_tts.config import model_dir; import shutil; from pathlib import Path; "
+         f"cached=Path(model_dir('Ekam/Libra-TTS','{backend}')); target=Path(sys.argv[2]); "
+         "target.mkdir(exist_ok=True)\n"
+         "for name in sys.argv[3:]:\n"
+         "    destination = target / name\n"
+         "    if destination.exists():\n"
+         "        continue\n"
+         "    destination.parent.mkdir(parents=True, exist_ok=True)\n"
+         "    shutil.copy2(cached / name, destination)\n", str(source), str(target), *missing])
+    remaining = missing_files(target, LIBRA_MODEL_FILES)
+    if remaining:
+        raise ValueError("Modelo Libra incompleto; arquivos ausentes ou vazios: " + ", ".join(remaining))
 
 
 def backend_for(system, machine):
@@ -78,9 +118,7 @@ def prepare_libra(base):
         report("Obtendo código oficial do Libra (revisão fixa)")
         run(["git", "clone", "https://github.com/ekambrar100/Libra-TTS.git", str(source)])
         run(["git", "-C", str(source), "checkout", LIBRA_REVISION])
-    revision = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
-    if revision != LIBRA_REVISION:
-        raise ValueError("Código Libra existente tem outra revisão; não será sobrescrito.")
+    validate_libra_source(source, backend)
     python = directory / ".venv/bin/python"
     if not python.exists():
         report("Criando ambiente Python isolado")
@@ -91,19 +129,19 @@ def prepare_libra(base):
         run([str(python), "-m", "pip", "install", "torch==2.9.1", "--index-url", "https://download.pytorch.org/whl/cu128"])
         run([str(python), "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch não inicializou CUDA; confira driver/GPU' "])
         run([str(python), "-m", "pip", "install", "safetensors>=0.4"])
-    run([str(python), "-m", "pip", "install", str(source)])
-    report("Baixando/reutilizando pesos oficiais do Libra (~1 GB)")
-    # The upstream downloader uses its cache to resume/reuse completed assets.
-    run([str(python), "-c", "from libra_tts.config import model_dir; import shutil; from pathlib import Path; "
-         f"cached=Path(model_dir('Ekam/Libra-TTS','{backend}')); target=Path(__import__('sys').argv[1]); "
-         "target.mkdir(exist_ok=True); "
-         "[(shutil.copytree(p,target/p.name) if p.is_dir() else shutil.copy2(p,target/p.name)) "
-         "for p in cached.iterdir() if p.name in ('config.json','tokenizer.json','model.safetensors','codec.safetensors','frontend') and not (target/p.name).exists()]",
-         str(directory / "model")])
+    if (source / "pyproject.toml").is_file():
+        run([str(python), "-m", "pip", "install", str(source)])
+    else:
+        report("Reutilizando código local sem metadados de pacote; instalando somente dependências")
+        dependencies = ["numpy>=1.24", "tokenizers>=0.20", "soundfile>=0.12", "huggingface_hub>=0.24"]
+        if backend == "mlx":
+            dependencies.append("mlx>=0.29")
+        run([str(python), "-m", "pip", "install", *dependencies])
+    prepare_libra_model(python, source, directory, backend)
     report("Validando síntese Libra offline")
-    run([str(python), "-c", "from libra_tts import LibraTTS; import numpy as np; import sys; "
+    run([str(python), "-c", "import sys; sys.path.insert(0, sys.argv[2]); from libra_tts import LibraTTS; import numpy as np; "
          f"m=LibraTTS(model=sys.argv[1],backend='{backend}',batch_size=1,compile=False); "
-         "a=m.synthesize('Olá.',voice='nina',lang='pt'); assert a.size and np.isfinite(a).all()", str(directory / "model")])
+          "a=m.synthesize('Olá.',voice='nina',lang='pt'); assert a.size and np.isfinite(a).all()", str(directory / "model"), str(source)])
 
 
 def prepare_whisper(base):
