@@ -22,7 +22,7 @@ The public fork offers only Libra for text-to-speech. The plugin checkout does n
 Installing the plugin never runs the model installer. After adding the plugin, run this explicit terminal command to prepare both local components:
 
 ```sh
-npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm
+npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm
 ```
 
 It performs a preflight, prepares Libra and Whisper in sequence, validates both, and prints detailed progress in the terminal. It is safe to rerun: completed files are checksum-verified and reused, and partial model downloads can resume. Settings → Voice reports whether the required files are present. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.

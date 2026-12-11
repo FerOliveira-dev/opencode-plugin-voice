@@ -47,7 +47,7 @@ function compatiblePython(candidate) {
 }
 
 if (process.argv.slice(2).some((argument) => argument === "--help" || argument === "-h")) {
-  console.log("Usage: npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm")
+  console.log("Usage: npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm")
   console.log("Prepares and validates both local voice models. Supports Apple Silicon macOS and Ubuntu/Linux with NVIDIA CUDA.")
   process.exit(0)
 }

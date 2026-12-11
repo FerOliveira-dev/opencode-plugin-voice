@@ -3,7 +3,7 @@ import type { Context } from "@opencode/plugin/gui"
 import type { SetupStatus } from "../local-setup"
 import { localSetupStatus } from "./client"
 
-const SETUP_COMMAND = "npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v2::path:tools/voice-setup-cli voice-setup --confirm"
+const SETUP_COMMAND = "npx --yes --package=https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/voice-setup-v3/tools/voice-setup-cli/cli.tgz voice-setup --confirm"
 
 export function LocalSetup(props: { ctx: Context }) {
   const ui = props.ctx.ui
