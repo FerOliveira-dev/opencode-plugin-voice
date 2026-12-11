@@ -1,0 +1,16 @@
+import { execFileSync, spawn, type SpawnOptionsWithoutStdio } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+export function spawnOwned(command: string, args: string[], options: SpawnOptionsWithoutStdio) {
+  if (process.platform !== "darwin") return spawn(command, args, options)
+  const owners: Array<[number, string]> = []
+  let pid = process.pid
+  for (let depth = 0; depth < 12 && pid > 1; depth++) {
+    const started = execFileSync("/bin/ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).trim()
+    const executable = execFileSync("/bin/ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" }).trim()
+    if (pid === process.pid || executable.includes("OpenCode.app/Contents/MacOS/")) owners.push([pid, started])
+    pid = Number(execFileSync("/bin/ps", ["-p", String(pid), "-o", "ppid="], { encoding: "utf8" }).trim())
+  }
+  const script = fileURLToPath(new URL("../tools/local-setup/owned-process.py", import.meta.url))
+  return spawn("/usr/bin/python3", [script, JSON.stringify(owners), command, ...args], options)
+}

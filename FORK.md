@@ -17,6 +17,23 @@ The public fork offers only Libra for text-to-speech. It does not contain organi
 
 ## Installation
 
+### Guided preparation (initial implementation)
+
+Settings → Voice now offers **Preparar modelos locais**. First check the installation, explicitly authorize downloads, then prepare Libra or Whisper. Use the refresh button to see progress. Installing the plugin itself never runs the installer.
+
+This initial preparation supports macOS Apple Silicon with Python 3.11+ and Apple command-line developer tools. It creates an isolated Libra environment, retrieves a fixed upstream source revision, downloads/reuses upstream assets and tests a short synthesis. Whisper preparation obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against official metadata. It does not install Homebrew or run sudo. Existing inconsistent Whisper files are preserved and reported rather than overwritten.
+
+The same explicit installer can be invoked manually from the checkout:
+
+```sh
+python3 tools/local-setup/install.py libra --confirm
+python3 tools/local-setup/install.py whisper --confirm
+```
+
+For a non-destructive clean-install test, pass `--destination /path/to/isolated-directory`. The plugin continues using its normal runtime directory until explicitly configured otherwise. The private Whisper server is stored at `whisper-cpp/bin/whisper-server` under the runtime directory.
+
+The setup status reports file availability, not a guarantee of successful transcription. Dependency/download failures can be retried. A complete fresh-machine installation still needs validation; automated tests currently cover consent, completed-file reuse and preservation of inconsistent files without actual large downloads.
+
 Use OpenCode Desktop 2.x. The package uses the experimental GUI API (`@opencode/plugin` 2.2.6). Install this repository/branch using your OpenCode plugin installer, or install dependencies in a permanent checkout and add that directory to your OpenCode `plugins` configuration. Do not replace unrelated configuration.
 
 The GUI bundle is checked in under `dist/`. To rebuild:

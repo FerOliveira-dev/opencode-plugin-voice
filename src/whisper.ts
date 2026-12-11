@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { spawnOwned } from "./owned-process.ts"
 import { randomUUID } from "node:crypto"
 import { request } from "node:http"
 import { mkdtempSync, rmSync } from "node:fs"
@@ -9,7 +10,7 @@ import type { SttSettings } from "./settings"
 
 const model = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/ggml-large-v3-turbo-q5_0.bin")
 const executable = process.platform === "darwin" && process.arch === "arm64"
-  ? "/opt/homebrew/bin/whisper-server" : "whisper-server"
+  ? join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/bin/whisper-server") : "whisper-server"
 const endpoint = "/v1/audio/transcriptions"
 
 const workerKey = Symbol.for("nakamura-voice.whisper-worker")
@@ -19,7 +20,9 @@ function start() {
   // macOS limits Unix socket paths to 103 bytes. mkdtemp makes this directory private.
   const directory = mkdtempSync("/tmp/nk-whisper-")
   const socket = join(directory, "asr.sock")
-  const child = spawn(executable, ["-m", model, "--host", socket, "--inference-path", endpoint], { stdio: "ignore" })
+  const child = spawnOwned(executable, ["-m", model, "--host", socket, "--inference-path", endpoint], { stdio: "pipe" })
+  child.stdout.resume()
+  child.stderr.resume()
   const lifetime = new AbortController()
   const closed = new Promise<void>((resolve) => {
     child.once("error", () => lifetime.abort(new Error(`Não foi possível iniciar ${executable}.`)))

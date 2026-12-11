@@ -3,6 +3,7 @@ import { usePlugin, type Context } from "@opencode/plugin/gui"
 import { listModels as fetchModels, listVoices as fetchVoices, speak as speakRpc } from "./client"
 import { fromBase64 } from "./recorder"
 import { MicLevelTest } from "./mic-test"
+import { LocalSetup } from "./local-setup"
 import { loadSettings, readSettings, saveSettings } from "./settings-store"
 import { LIBRA_VOICES, LIBRA_LANGUAGES, type SttProvider, type VoiceSettings, type TtsEngine, type LibraStyle } from "../settings"
 
@@ -204,6 +205,7 @@ export function VoiceSettingsPage() {
           <ui.Switch checked={readSettings().enabled} onChange={(enabled) => void saveSettings(ctx, { ...readSettings(), enabled })} label="Ativar plugin de voz" hideLabel />
         </ui.SettingsRow>
       </ui.SettingsSection>
+      <LocalSetup ctx={ctx} />
       <ui.SettingsSection title="Speech to Text (dictation)">
         <ui.SettingsRow title="Provider" description="Where audio is transcribed.">
           <div class="nakamura-voice-control">

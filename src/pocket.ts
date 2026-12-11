@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { spawnOwned } from "./owned-process.ts"
 import { appendFileSync, existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -174,7 +175,7 @@ function startWorker(python: string, modelPath: string, script: string, key: str
   const args = ["-u", script, "--model", modelPath]
   if (engine) args.push("--engine", engine)
   const name = "Libra TTS"
-  const child = spawn(python, args, {
+  const child = spawnOwned(python, args, {
     stdio: ["pipe", "pipe", "pipe"],
     env: {
       HOME: homedir(), PATH: engine ? `${process.env.PATH || "/usr/bin:/bin"}:/opt/homebrew/bin` : process.env.PATH, TMPDIR: process.env.TMPDIR,

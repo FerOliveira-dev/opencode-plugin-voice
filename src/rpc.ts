@@ -68,9 +68,13 @@ const stringArray = (items: object) => ({
   items,
 })
 
+const setupStatus = { type: "object", properties: { running: { type: "boolean" }, component: { type: "string" }, message: { type: "string" }, supported: { type: "boolean" }, libraReady: { type: "boolean" }, whisperReady: { type: "boolean" } }, required: ["running", "component", "message", "supported", "libraReady", "whisperReady"], additionalProperties: false }
+
 export const Voice = Rpc.define({
   id: "nakamura-voice.rpc",
   methods: {
+    localSetupStatus: { input: empty, output: setupStatus },
+    localSetupStart: { input: { type: "object", properties: { component: { type: "string", enum: ["libra", "whisper"] }, confirmed: { type: "boolean" } }, required: ["component", "confirmed"], additionalProperties: false }, output: setupStatus, errors: { provider_error: providerError } },
     assistantText: {
       errors: {
         not_found: {
