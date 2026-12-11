@@ -17,26 +17,31 @@ The public fork offers only Libra for text-to-speech. The plugin checkout does n
 
 ## Installation
 
-### Guided preparation (initial implementation)
+### Command-line setup
 
-Settings → Voice now offers **Preparar modelos locais**. First check the installation, explicitly authorize downloads, then prepare Libra or Whisper. Use the refresh button to see progress. Installing the plugin itself never runs the installer. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.
+Installing the plugin never runs the model installer. After adding the plugin, run this explicit terminal command to prepare both local components:
 
-Preparation targets macOS Apple Silicon and Ubuntu/Linux x86_64 or aarch64 with NVIDIA/CUDA. Use Python 3.11–3.13 with venv support, Git and C/C++ development tools (Apple command-line tools on macOS). It creates an isolated Libra environment, retrieves a fixed upstream source revision, downloads/reuses model assets from the pinned GitHub Release manifest and tests a short synthesis. Whisper preparation obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against the pinned release manifest. It does not install Homebrew, system packages or drivers, and never runs sudo. Existing inconsistent model files are preserved and reported rather than overwritten.
+```sh
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+```
+
+It performs a preflight, prepares Libra and Whisper in sequence, validates both, and prints detailed progress in the terminal. It is safe to rerun: completed files are checksum-verified and reused, and partial model downloads can resume. Settings → Voice reports whether the required files are present. Model files and the checksum manifest are fetched from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1), not from Hugging Face. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; this host still needs to be tested on the destination network.
+
+The installer supports macOS Apple Silicon and Ubuntu/Linux x86_64 or aarch64 with NVIDIA/CUDA. It requires Node.js 20+ with npm/npx, Python 3.11–3.13 with venv support, Git and C/C++ development tools (Apple command-line tools on macOS). It preflights both components before installing, creates an isolated Libra environment, retrieves fixed upstream source revisions, downloads/reuses model assets from the pinned GitHub Release manifest and tests a short synthesis. Whisper setup obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against the pinned release manifest. It does not install Homebrew, system packages or drivers, and never runs sudo. Existing inconsistent model files are preserved and reported rather than overwritten.
 
 On Ubuntu, the NVIDIA driver must already work (`nvidia-smi`). Libra installs PyTorch 2.9.1 with CUDA 12.8 wheels inside its own environment and checks `torch.cuda.is_available()` before downloading model weights. Whisper additionally requires an installed CUDA Toolkit with `nvcc` on PATH and is compiled with `GGML_CUDA=ON`. Python's CUDA wheels do not replace the Toolkit needed to compile Whisper. Reserve several additional GB for PyTorch/CUDA, build files and caches. An incompatible driver/GPU is reported, not silently replaced by CPU inference. The CUDA streaming adapter uses the pinned upstream frame generator and incremental codec state; torch.compile is disabled while CUDA graph replay remains enabled by upstream. Keep the toolkit binaries on PATH when launching OpenCode.
 
 Workers are protected by a process watchdog on macOS and Linux, tracking the service and recognized OpenCode desktop ancestors. They remain separate child processes. Linux desktop launch variants and actual NVIDIA synthesis/transcription still need validation on the destination machine.
 
-The same explicit installer can be invoked manually from the checkout:
+For development, the same installer can be invoked directly from a checkout:
 
 ```sh
-python3 tools/local-setup/install.py libra --confirm
-python3 tools/local-setup/install.py whisper --confirm
+python3 tools/local-setup/install.py all --confirm
 ```
 
 For a non-destructive clean-install test, pass `--destination /path/to/isolated-directory`. The plugin continues using its normal runtime directory until explicitly configured otherwise. The private Whisper server is stored at `whisper-cpp/bin/whisper-server` under the runtime directory.
 
-The setup status reports file availability, not a guarantee of successful transcription. Dependency/download failures can be retried. The GitHub asset redirect host must be tested on the destination network; a complete fresh-machine installation still needs validation. Automated tests cover consent, platform/backend selection, CUDA prerequisite failures, mocked CUDA streaming, completed-file reuse and preservation of inconsistent files without actual large downloads or NVIDIA execution.
+The Settings status reports file availability, not a guarantee of successful transcription. Dependency/download failures can be retried. The GitHub asset redirect host must be tested on the destination network; a complete fresh-machine installation still needs validation. Automated tests cover command help, all-component preflight ordering, platform/backend selection, CUDA prerequisite failures, mocked CUDA streaming, completed-file reuse and preservation of inconsistent files without actual large downloads or NVIDIA execution.
 
 Use OpenCode Desktop 2.x. The package uses the experimental GUI API (`@opencode/plugin` 2.2.6). Install this repository/branch using your OpenCode plugin installer, or install dependencies in a permanent checkout and add that directory to your OpenCode `plugins` configuration. Do not replace unrelated configuration.
 

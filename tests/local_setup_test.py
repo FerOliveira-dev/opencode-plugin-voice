@@ -169,3 +169,35 @@ class InstallerTest(unittest.TestCase):
             cuda.assert_called_once_with(toolkit=True)
             self.assertTrue(any("-DGGML_CUDA=ON" in call.args[0] for call in run.call_args_list))
             self.assertEqual((base / "whisper-cpp/bin/whisper-server").read_bytes(), b"synthetic binary")
+
+    def test_all_preflight_failure_stops_before_preparing_either_component(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer, "preflight", side_effect=ValueError("missing nvcc")), patch.object(installer, "prepare_libra") as libra, patch.object(installer, "prepare_whisper") as whisper:
+            with self.assertRaisesRegex(ValueError, "missing nvcc"):
+                installer.prepare_all(Path(directory))
+        libra.assert_not_called()
+        whisper.assert_not_called()
+
+    def test_all_prepares_libra_then_whisper_after_preflight(self):
+        order = []
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer, "preflight", side_effect=lambda components, base: order.append(("preflight", components))), patch.object(installer, "prepare_libra", side_effect=lambda base: order.append(("libra", base))), patch.object(installer, "prepare_whisper", side_effect=lambda base: order.append(("whisper", base))), patch.object(installer, "report"):
+            installer.prepare_all(Path(directory))
+        self.assertEqual(order, [
+            ("preflight", ("libra", "whisper")),
+            ("libra", Path(directory)),
+            ("whisper", Path(directory)),
+        ])
+
+    def test_all_preflight_finds_missing_cuda_toolkit_before_install(self):
+        def which(name):
+            if name in ("git", "nvidia-smi", "cc", "c++"):
+                return f"/usr/bin/{name}"
+            return None
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.shutil, "which", side_effect=which), patch.object(installer, "run") as run:
+            with self.assertRaisesRegex(ValueError, "CUDA Toolkit"):
+                installer.preflight(("libra", "whisper"), Path(directory))
+        self.assertEqual(run.call_count, 2, "only the NVIDIA driver checks ran")
+
+    def test_cli_all_runs_combined_installer(self):
+        with patch.object(installer.sys, "argv", ["install.py", "all", "--confirm"]), patch.object(installer, "prepare_all") as prepare:
+            installer.main()
+        prepare.assert_called_once()

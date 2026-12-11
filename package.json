@@ -33,10 +33,16 @@
     "./gui-experimental": "./dist/gui-experimental.cjs",
     "./rpc": "./src/rpc.ts"
   },
+  "bin": {
+    "voice-setup": "./bin/voice-setup.js"
+  },
   "files": [
+    "bin",
     "src",
     "dist",
-    "tools"
+    "tools/libra-local/*.py",
+    "tools/local-setup/*.py",
+    "tools/tts-normalize"
   ],
   "scripts": {
     "test:reliability": "node --test tests/reliability.test.mjs",

@@ -18,10 +18,11 @@ Use OpenCode Desktop 2.x. Installing the plugin does **not** download models or 
 
 ### 2. Check the prerequisites
 
-Guided setup supports **Apple Silicon Macs** and **Ubuntu/Linux with NVIDIA**. Linux/CUDA support is experimental.
+The terminal installer supports **Apple Silicon Macs** and **Ubuntu/Linux with NVIDIA**. Linux/CUDA support is experimental.
 
 Both systems need:
 
+- Node.js 20+ with `npm`/`npx` for the setup command;
 - Python 3.11, 3.12 or 3.13, with `venv` support;
 - Git and C/C++ build tools;
 - several GB of free disk space for models, dependencies and temporary build files.
@@ -30,18 +31,21 @@ On Mac, install the Xcode Command Line Tools. On Ubuntu, verify that the NVIDIA 
 
 ### 3. Prepare the models
 
-1. Open **Settings → Voice**.
-2. Under **Prepare local models**, click **Verify / refresh progress**.
-3. Authorize the downloads.
-4. Click **Prepare Libra** and/or **Prepare Whisper**. Wait for completion, then refresh the status.
+Run this explicit setup command in a terminal after adding the plugin:
+
+```sh
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+```
+
+It preflights the platform, Python and build tools, then prepares and validates **both Libra and Whisper**. The terminal shows detailed output. You can rerun it to repair or resume an interrupted setup; verified files are reused. The Settings → Voice page only reports whether the required files are present.
 
 Libra creates an isolated Python environment and downloads about 1 GB of model files. Whisper downloads the `large-v3-turbo-q5_0` model (about 547 MiB) and compiles the local `whisper.cpp` server. On Ubuntu, Libra also installs PyTorch with CUDA, which may require several additional GB. Setup can take a while; completed files are reused and partial downloads can be resumed.
 
-Files are stored in `~/.local/share/opencode/voice-models/`. Do not copy a `.venv` from another computer. Prepare both components for local read-aloud and dictation, or prepare only the one you need.
+Files are stored in `~/.local/share/opencode/voice-models/`. Do not copy a `.venv` from another computer. The setup command prepares both components together: Libra for read-aloud and Whisper for local dictation.
 
 ### Network access required
 
-On first setup, the installer gets Libra and Whisper source code from GitHub, dependencies from PyPI, and model files plus their pinned checksums from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). It does not need Hugging Face to download model files or their metadata. GitHub asset downloads redirect to `release-assets.githubusercontent.com`; access to that host must be tested on restricted networks. Do not bypass organizational network controls; ask your administrator to allow the required domains.
+The setup command gets its small installer package from GitHub and npm packages from the npm registry; model runtimes use PyPI and, on Ubuntu, the PyTorch CUDA index. Model files plus their pinned checksums come from the versioned [GitHub Release](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). None of these downloads require Hugging Face. GitHub assets redirect to `release-assets.githubusercontent.com`; access to that host must be tested on restricted networks. Do not bypass organizational network controls; ask your administrator to allow the required domains.
 
 ### Ubuntu notes
 

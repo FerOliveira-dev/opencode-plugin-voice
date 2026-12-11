@@ -9,7 +9,7 @@ import { synthesize, splitForSpeech, streamSpeech, ttsMimeType } from "./tts"
 import { LIBRA_VOICES, normalizeSettings, maskKey, isMaskedKey, type TtsSettings, type VoiceSettings } from "./settings"
 import { retainPocket, releasePocket, stopPocket, warmLibra } from "./pocket"
 import { stopWhisper, transcribeWhisper, warmWhisper } from "./whisper"
-import { setupStatus, startSetup, type SetupComponent } from "./local-setup"
+import { setupStatus } from "./local-setup"
 
 // Server part: storage-backed settings, the RPC implementations, and the
 // session lookup used by the GUI to read a reply aloud. All audio work
@@ -190,11 +190,6 @@ export default Plugin.define({
       },
       getSettings: async () => forGui(await loadSettings(ctx)),
       localSetupStatus: async () => setupStatus(),
-      localSetupStart: async (input, call) => {
-        const request = input as { component: SetupComponent; confirmed: boolean }
-        try { return startSetup(request.component, request.confirmed) }
-        catch (error) { const message = error instanceof Error ? error.message : "Falha na preparação."; return call.error("provider_error", message, { message }) }
-      },
 
       setSettings: async (input) => {
         const incoming = normalizeSettings(input)

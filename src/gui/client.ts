@@ -1,10 +1,9 @@
 import type { Context } from "@opencode/plugin/gui"
 import { Voice } from "../rpc"
 import type { VoiceSettings } from "../settings"
-import type { SetupStatus, SetupComponent } from "../local-setup"
+import type { SetupStatus } from "../local-setup"
 
 export function localSetupStatus(ctx: Context): Promise<SetupStatus> { return ctx.client.rpc(Voice).localSetupStatus({}) as Promise<SetupStatus> }
-export function localSetupStart(ctx: Context, component: SetupComponent): Promise<SetupStatus> { return ctx.client.rpc(Voice).localSetupStart({ component, confirmed: true }) as Promise<SetupStatus> }
 
 // Typed wrappers around the RPC client. The contract is plain JSON Schema,
 // so the raw client types every result as `unknown`; these give the GUI the

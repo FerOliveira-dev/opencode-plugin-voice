@@ -20,10 +20,11 @@ Use o OpenCode Desktop 2.x. Instalar o plugin **não** baixa os modelos nem prep
 
 ### 2. Confira os pré-requisitos
 
-O instalador guiado oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux com NVIDIA**. No Ubuntu, o suporte CUDA é experimental.
+O instalador de terminal oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux com NVIDIA**. No Ubuntu, o suporte CUDA é experimental.
 
 Em ambos os sistemas, tenha:
 
+- Node.js 20 ou superior, com `npm`/`npx` para executar o setup;
 - Python 3.11, 3.12 ou 3.13, com suporte a `venv`;
 - Git e ferramentas de compilação C/C++;
 - alguns GB livres para modelos, dependências e arquivos temporários.
@@ -32,18 +33,21 @@ No Mac, instale também as ferramentas de linha de comando do Xcode. No Ubuntu, 
 
 ### 3. Prepare os modelos
 
-1. Abra **Settings → Voice**.
-2. Em **Preparar modelos locais**, clique em **Verificar / atualizar progresso**.
-3. Marque a autorização para downloads.
-4. Clique em **Preparar Libra** e/ou **Preparar Whisper**. Aguarde a mensagem de conclusão e atualize o progresso.
+Depois de adicionar o plugin, execute este comando explícito no terminal:
+
+```sh
+npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm
+```
+
+Ele verifica a plataforma, o Python e as ferramentas de compilação; depois prepara e valida **Libra e Whisper**. O terminal mostra o progresso detalhado. Você pode executar o comando novamente para reparar ou retomar uma instalação interrompida; arquivos íntegros são reutilizados. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
 
 O Libra instala um ambiente Python isolado e baixa cerca de 1 GB de pesos. O Whisper baixa o modelo `large-v3-turbo-q5_0` (cerca de 547 MiB) e compila o servidor local `whisper.cpp`. No Ubuntu, o ambiente do Libra instala PyTorch com CUDA e pode baixar vários GB adicionais. A preparação pode levar algum tempo; arquivos concluídos são reutilizados e downloads parciais podem ser retomados.
 
-Os arquivos ficam em `~/.local/share/opencode/voice-models/`. Não copie o `.venv` de outro computador. Para usar leitura e ditado locais, prepare os dois componentes; se precisar de apenas um, prepare somente esse.
+Os arquivos ficam em `~/.local/share/opencode/voice-models/`. Não copie o `.venv` de outro computador. O comando prepara os dois componentes juntos: Libra para leitura em voz alta e Whisper para ditado local.
 
 ### Acesso à rede necessário
 
-Na primeira preparação, o instalador obtém o código do Libra e do Whisper pelo GitHub, dependências pelo PyPI e os modelos e checksums da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). O download dos modelos e metadados não depende do Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
+O comando obtém o instalador pelo GitHub, pacotes Node pelo registro npm e dependências Python pelo PyPI e, no Ubuntu, pelo índice CUDA do PyTorch. Os modelos e checksums vêm da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). Nenhum desses downloads exige Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
 
 ### Ubuntu: observações importantes
 

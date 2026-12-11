@@ -1,35 +1,29 @@
-import { createSignal } from "solid-js"
+import { createSignal, onMount } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
-import type { SetupStatus, SetupComponent } from "../local-setup"
-import { localSetupStatus, localSetupStart } from "./client"
+import type { SetupStatus } from "../local-setup"
+import { localSetupStatus } from "./client"
+
+const SETUP_COMMAND = "npx --yes --package=github:FerOliveira-dev/opencode-plugin-voice#voice-setup-v1 voice-setup --confirm"
 
 export function LocalSetup(props: { ctx: Context }) {
   const ui = props.ctx.ui
   const [status, setStatus] = createSignal<SetupStatus>()
-  const [confirmed, setConfirmed] = createSignal(false)
-  const [busy, setBusy] = createSignal(false)
+  const [checking, setChecking] = createSignal(false)
+
   async function check() {
+    setChecking(true)
     try { setStatus(await localSetupStatus(props.ctx)) }
-    catch { props.ctx.toast.show({ title: "Não foi possível consultar a preparação.", variant: "error" }) }
+    catch { props.ctx.toast.show({ title: "Não foi possível verificar os modelos locais.", variant: "error" }) }
+    finally { setChecking(false) }
   }
-  async function install(component: SetupComponent) {
-    if (!confirmed() || busy()) return
-    setBusy(true)
-    try { setStatus(await localSetupStart(props.ctx, component)) }
-    catch (error) { props.ctx.toast.show({ title: error instanceof Error ? error.message : "Falha ao iniciar preparação.", variant: "error" }) }
-    finally { setBusy(false) }
-  }
-  return <ui.SettingsSection title="Preparar modelos locais">
-    <ui.SettingsRow title="Verificar instalação" description="Mac Apple Silicon (MLX) ou Ubuntu/Linux com NVIDIA (CUDA). Python 3.11–3.13 com venv, Git e compilador C/C++; Whisper CUDA exige nvcc. Não instala drivers, Homebrew ou pacotes do sistema.">
-      <ui.Button onClick={() => void check()}>Verificar / atualizar progresso</ui.Button>
-    </ui.SettingsRow>
-    <ui.SettingsRow title="Estado" description={status() ? `${status()!.message} Libra: ${status()!.libraReady ? "arquivos disponíveis" : "faltam arquivos"}. Whisper: ${status()!.whisperReady ? "arquivos disponíveis" : "faltam arquivos"}.` : "Clique em verificar antes de instalar."} />
-    <ui.SettingsRow title="Autorizar preparação" description="Libra baixa cerca de 1 GB de pesos. No Linux, PyTorch/CUDA adiciona vários GB. Whisper baixa o modelo Q5 e compila seu servidor. Reserve espaço extra para cache e compilação. Arquivos em ~/.local/share/opencode/voice-models. Não usa sudo nem instala drivers.">
-      <ui.Switch checked={confirmed()} onChange={setConfirmed} label="Autorizo os downloads e a preparação dos componentes escolhidos" />
-    </ui.SettingsRow>
-    <ui.SettingsRow title="Instalar / retomar" description="Reutiliza arquivos concluídos e preserva downloads parciais. Não muda sua voz, estilo ou provedor. Use atualizar progresso para acompanhar.">
-      <ui.Button disabled={!confirmed() || !status()?.supported || status()?.running || busy()} onClick={() => void install("libra")}>Preparar Libra</ui.Button>
-      <ui.Button disabled={!confirmed() || !status()?.supported || status()?.running || busy()} onClick={() => void install("whisper")}>Preparar Whisper</ui.Button>
+
+  onMount(() => { void check() })
+
+  return <ui.SettingsSection title="Instalação local de voz">
+    <ui.SettingsRow title="Instalador recomendado" description={`No terminal, execute este comando para preparar e testar Libra e Whisper: ${SETUP_COMMAND}. A saída detalhada aparece no terminal; os downloads podem ser retomados se forem interrompidos.`} />
+    <ui.SettingsRow title="Pré-requisitos" description="Mac Apple Silicon ou Ubuntu/Linux com NVIDIA; Python 3.11–3.13, Git e compiladores C/C++. No Ubuntu, o driver NVIDIA e o CUDA Toolkit (nvcc) devem estar instalados antes do setup. O instalador não usa sudo nem altera pacotes do sistema." />
+    <ui.SettingsRow title="Estado dos componentes" description={status() ? `${status()!.supported ? "Plataforma suportada." : "Plataforma não suportada."} Libra: ${status()!.libraReady ? "arquivos presentes" : "não preparado"}. Whisper: ${status()!.whisperReady ? "arquivos presentes" : "não preparado"}.` : "Verificando instalação..."}>
+      <ui.Button disabled={checking()} onClick={() => void check()}>{checking() ? "Verificando..." : "Atualizar estado"}</ui.Button>
     </ui.SettingsRow>
   </ui.SettingsSection>
 }

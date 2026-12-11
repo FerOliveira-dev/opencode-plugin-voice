@@ -103,8 +103,14 @@ def check_cuda(toolkit=False):
         raise ValueError("Whisper CUDA exige CUDA Toolkit (nvcc). Instale-o antes de compilar; o plugin não instala drivers nem usa sudo.")
 
 
+def has_cxx_toolchain():
+    has_c = any(shutil.which(name) for name in ("clang", "cc", "gcc"))
+    has_cxx = any(shutil.which(name) for name in ("clang++", "c++", "g++"))
+    return has_c and has_cxx
+
+
 def report(message):
-    print(json.dumps({"message": message}), flush=True)
+    print(message, flush=True)
 
 
 def run(command):
@@ -180,13 +186,13 @@ def prepare_libra(base):
 
 def prepare_whisper(base):
     backend = backend_for(platform.system(), platform.machine())
-    if backend == "cuda":
-        check_cuda(toolkit=True)
     directory = base / "whisper-cpp"
-    directory.mkdir(parents=True, exist_ok=True)
     executable = directory / "bin/whisper-server"
+    if backend == "cuda":
+        check_cuda(toolkit=not executable.exists())
+    directory.mkdir(parents=True, exist_ok=True)
     if not executable.exists():
-        if not shutil.which("clang") and not shutil.which("cc"):
+        if not has_cxx_toolchain():
             raise ValueError("Instale as ferramentas de desenvolvimento C/C++ antes de compilar Whisper. Não serão instaladas silenciosamente.")
         source = directory / "source"
         if not source.exists():
@@ -216,20 +222,61 @@ def prepare_whisper(base):
     run([str(executable), "--help"])
 
 
+def preflight(components, base):
+    backend_for(platform.system(), platform.machine())
+    if not (3, 11) <= sys.version_info[:2] <= (3, 13):
+        raise ValueError("Use Python 3.11, 3.12 ou 3.13 para compatibilidade com os runtimes fixados.")
+
+    libra_source = base / "libra-tts/source"
+    whisper_directory = base / "whisper-cpp"
+    whisper_source = whisper_directory / "source"
+    whisper_executable = whisper_directory / "bin/whisper-server"
+    whisper_needs_build = "whisper" in components and not whisper_executable.is_file()
+    needs_git = ("libra" in components and not libra_source.exists()) or (whisper_needs_build and not whisper_source.exists())
+    if (needs_git or (whisper_needs_build and whisper_source.exists())) and not shutil.which("git"):
+        raise ValueError("Git não encontrado. Instale Git e tente novamente.")
+    if whisper_needs_build and not has_cxx_toolchain():
+        raise ValueError("Compiladores C e C++ não encontrados. Instale as ferramentas de desenvolvimento e tente novamente.")
+
+    backend = backend_for(platform.system(), platform.machine())
+    if backend == "cuda":
+        if "libra" in components:
+            check_cuda()
+        if "whisper" in components:
+            check_cuda(toolkit=whisper_needs_build)
+
+    if whisper_needs_build and whisper_source.exists():
+        tag = subprocess.check_output(["git", "-C", str(whisper_source), "describe", "--tags", "--exact-match"], text=True).strip()
+        if tag != "v1.9.6":
+            raise ValueError("O código Whisper existente não é v1.9.6; ele foi preservado e não será sobrescrito.")
+
+
+def prepare_all(base):
+    components = ("libra", "whisper")
+    report("Verificando os pré-requisitos para Libra e Whisper antes de instalar.")
+    preflight(components, base)
+    report("Pré-checagem concluída. Preparando Libra (1/2).")
+    prepare_libra(base)
+    report("Libra validado. Preparando Whisper (2/2).")
+    prepare_whisper(base)
+    report("Libra e Whisper foram preparados e validados.")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["libra", "whisper"])
+    parser.add_argument("component", choices=["all", "libra", "whisper"])
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--destination", type=Path, help="Diretório isolado para testar sem alterar a instalação atual")
     args = parser.parse_args()
     if not args.confirm:
-        parser.error("Downloads e instalação exigem --confirm")
-    backend_for(platform.system(), platform.machine())
-    if not (3, 11) <= sys.version_info[:2] <= (3, 13):
-        raise ValueError("Use Python 3.11, 3.12 ou 3.13 para compatibilidade com os runtimes fixados.")
+        parser.error("Downloads e instalação exigem --confirm. A execução de 'all' prepara ambos os modelos locais.")
     base = args.destination or Path.home() / ".local/share/opencode/voice-models"
-    (prepare_libra if args.component == "libra" else prepare_whisper)(base)
-    report("Preparação concluída")
+    if args.component == "all":
+        prepare_all(base)
+    else:
+        preflight((args.component,), base)
+        (prepare_libra if args.component == "libra" else prepare_whisper)(base)
+        report("Preparação concluída")
 
 
 if __name__ == "__main__":
