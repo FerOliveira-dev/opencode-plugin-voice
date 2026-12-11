@@ -9,8 +9,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import type { SttSettings } from "./settings"
 
 const model = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/ggml-large-v3-turbo-q5_0.bin")
-const executable = process.platform === "darwin" && process.arch === "arm64"
-  ? join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/bin/whisper-server") : "whisper-server"
+const executable = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/bin/whisper-server")
 const endpoint = "/v1/audio/transcriptions"
 
 const workerKey = Symbol.for("nakamura-voice.whisper-worker")

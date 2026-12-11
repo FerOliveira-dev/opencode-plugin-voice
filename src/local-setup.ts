@@ -12,7 +12,7 @@ export function setupStatus(): SetupStatus {
   const base = join(homedir(), ".local/share/opencode/voice-models")
   return {
     ...current,
-    supported: process.platform === "darwin" && process.arch === "arm64",
+    supported: (process.platform === "darwin" && process.arch === "arm64") || (process.platform === "linux" && ["x64", "arm64"].includes(process.arch)),
     libraReady: ["libra-tts/.venv/bin/python", "libra-tts/source/libra_tts/api.py", "libra-tts/model/config.json", "libra-tts/model/model.safetensors", "libra-tts/model/codec.safetensors", "libra-tts/model/tokenizer.json", "libra-tts/model/frontend/en_lexicon.tsv"].every((path) => existsSync(join(base, path))),
     whisperReady: existsSync(join(base, "whisper-cpp/bin/whisper-server")) && existsSync(join(base, "whisper-cpp/ggml-large-v3-turbo-q5_0.bin")),
   }
@@ -21,15 +21,15 @@ export function setupStatus(): SetupStatus {
 export function startSetup(component: SetupComponent, confirmed: boolean): SetupStatus {
   if (!confirmed) throw new Error("Confirme os downloads e a instalação antes de continuar.")
   if (!["libra", "whisper"].includes(component)) throw new Error("Componente inválido.")
-  if (!setupStatus().supported) throw new Error("Esta preparação requer Mac Apple Silicon.")
+  if (!setupStatus().supported) throw new Error("Esta preparação requer Mac Apple Silicon ou Linux com NVIDIA/CUDA.")
   if (current.running) throw new Error("Já existe uma preparação em andamento.")
   current = { running: true, component, message: "Iniciando preparação; aguarde." }
   const script = fileURLToPath(new URL("../tools/local-setup/install.py", import.meta.url))
-  const python = ["/opt/homebrew/bin/python3.12", "/opt/homebrew/bin/python3", "/usr/bin/python3"].find(existsSync) ?? "python3"
+  const python = (process.platform === "linux" ? ["/usr/bin/python3.12", "/usr/bin/python3.11", "/usr/bin/python3.13", "/usr/bin/python3"] : ["/opt/homebrew/bin/python3.12", "/opt/homebrew/bin/python3.11", "/opt/homebrew/bin/python3.13", "/usr/bin/python3"]).find(existsSync) ?? "python3"
   const environment = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG"].flatMap((key) => process.env[key] ? [[key, process.env[key]!]] : []))
   const child = spawn(python, ["-u", script, component, "--confirm"], { env: environment, stdio: ["ignore", "pipe", "ignore"] })
   let buffer = ""
-  const timer = setTimeout(() => { current.message = "Tempo limite de preparação atingido; os downloads parciais foram preservados."; child.kill("SIGTERM") }, 30 * 60 * 1000)
+  const timer = setTimeout(() => { current.message = "Tempo limite de preparação atingido; os downloads parciais foram preservados."; child.kill("SIGTERM") }, 120 * 60 * 1000)
   child.stdout.on("data", (part: Buffer) => {
     buffer += part.toString()
     if (buffer.length > 16384) buffer = buffer.slice(-16384)

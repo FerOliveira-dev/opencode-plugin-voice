@@ -20,11 +20,11 @@ export function LocalSetup(props: { ctx: Context }) {
     finally { setBusy(false) }
   }
   return <ui.SettingsSection title="Preparar modelos locais">
-    <ui.SettingsRow title="Verificar instalação" description="Mac Apple Silicon, Python 3.11+ e ferramentas Apple de compilação. O servidor Whisper é compilado em um diretório próprio. Nenhum download automático ao instalar o plugin.">
+    <ui.SettingsRow title="Verificar instalação" description="Mac Apple Silicon (MLX) ou Ubuntu/Linux com NVIDIA (CUDA). Python 3.11–3.13 com venv, Git e compilador C/C++; Whisper CUDA exige nvcc. Não instala drivers, Homebrew ou pacotes do sistema.">
       <ui.Button onClick={() => void check()}>Verificar / atualizar progresso</ui.Button>
     </ui.SettingsRow>
     <ui.SettingsRow title="Estado" description={status() ? `${status()!.message} Libra: ${status()!.libraReady ? "arquivos disponíveis" : "faltam arquivos"}. Whisper: ${status()!.whisperReady ? "arquivos disponíveis" : "faltam arquivos"}.` : "Clique em verificar antes de instalar."} />
-    <ui.SettingsRow title="Autorizar preparação" description="Libra baixa cerca de 1 GB de pesos, além das dependências Python. Whisper baixa seu modelo Q5; o tamanho exato é informado pelos metadados oficiais. Os arquivos ficam em ~/.local/share/opencode/voice-models. Requer internet e espaço adicional para cache. Não usa sudo nem instala Homebrew.">
+    <ui.SettingsRow title="Autorizar preparação" description="Libra baixa cerca de 1 GB de pesos. No Linux, PyTorch/CUDA adiciona vários GB. Whisper baixa o modelo Q5 e compila seu servidor. Reserve espaço extra para cache e compilação. Arquivos em ~/.local/share/opencode/voice-models. Não usa sudo nem instala drivers.">
       <ui.Switch checked={confirmed()} onChange={setConfirmed} label="Autorizo os downloads e a preparação dos componentes escolhidos" />
     </ui.SettingsRow>
     <ui.SettingsRow title="Instalar / retomar" description="Reutiliza arquivos concluídos e preserva downloads parciais. Não muda sua voz, estilo ou provedor. Use atualizar progresso para acompanhar.">

@@ -4,7 +4,7 @@ This is a modified fork of [NakamuraIA/opencode-plugin-voice](https://github.com
 
 ## Changes in this fork
 
-- Resident offline Libra TTS worker on Apple Silicon (MLX), shared across locations.
+- Resident offline Libra TTS worker on Apple Silicon (MLX) and experimental Ubuntu/Linux NVIDIA (CUDA), shared across locations.
 - Incremental PCM playback from one synthesis request, with cancellation and pause/resume.
 - Eight Libra voices, styles, language, pace, seed, temperature and utterance gap.
 - Portuguese speech-only normalization of numbers, units, acronyms and developer vocabulary.
@@ -21,7 +21,11 @@ The public fork offers only Libra for text-to-speech. It does not contain organi
 
 Settings → Voice now offers **Preparar modelos locais**. First check the installation, explicitly authorize downloads, then prepare Libra or Whisper. Use the refresh button to see progress. Installing the plugin itself never runs the installer.
 
-This initial preparation supports macOS Apple Silicon with Python 3.11+ and Apple command-line developer tools. It creates an isolated Libra environment, retrieves a fixed upstream source revision, downloads/reuses upstream assets and tests a short synthesis. Whisper preparation obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against official metadata. It does not install Homebrew or run sudo. Existing inconsistent Whisper files are preserved and reported rather than overwritten.
+Preparation targets macOS Apple Silicon and Ubuntu/Linux x86_64 or aarch64 with NVIDIA/CUDA. Use Python 3.11–3.13 with venv support, Git and C/C++ development tools (Apple command-line tools on macOS). It creates an isolated Libra environment, retrieves a fixed upstream source revision, downloads/reuses upstream assets and tests a short synthesis. Whisper preparation obtains whisper.cpp v1.9.6, installs CMake in an isolated build environment, compiles a private `whisper-server`, downloads the Q5 model and verifies its SHA-256 against official metadata. It does not install Homebrew, system packages or drivers, and never runs sudo. Existing inconsistent Whisper files are preserved and reported rather than overwritten.
+
+On Ubuntu, the NVIDIA driver must already work (`nvidia-smi`). Libra installs PyTorch 2.9.1 with CUDA 12.8 wheels inside its own environment and checks `torch.cuda.is_available()` before downloading model weights. Whisper additionally requires an installed CUDA Toolkit with `nvcc` on PATH and is compiled with `GGML_CUDA=ON`. Python's CUDA wheels do not replace the Toolkit needed to compile Whisper. Reserve several additional GB for PyTorch/CUDA, build files and caches. An incompatible driver/GPU is reported, not silently replaced by CPU inference. The CUDA streaming adapter uses the pinned upstream frame generator and incremental codec state; torch.compile is disabled while CUDA graph replay remains enabled by upstream. Keep the toolkit binaries on PATH when launching OpenCode.
+
+Workers are protected by a process watchdog on macOS and Linux, tracking the service and recognized OpenCode desktop ancestors. They remain separate child processes. Linux desktop launch variants and actual NVIDIA synthesis/transcription still need validation on the destination machine.
 
 The same explicit installer can be invoked manually from the checkout:
 
@@ -32,7 +36,7 @@ python3 tools/local-setup/install.py whisper --confirm
 
 For a non-destructive clean-install test, pass `--destination /path/to/isolated-directory`. The plugin continues using its normal runtime directory until explicitly configured otherwise. The private Whisper server is stored at `whisper-cpp/bin/whisper-server` under the runtime directory.
 
-The setup status reports file availability, not a guarantee of successful transcription. Dependency/download failures can be retried. A complete fresh-machine installation still needs validation; automated tests currently cover consent, completed-file reuse and preservation of inconsistent files without actual large downloads.
+The setup status reports file availability, not a guarantee of successful transcription. Dependency/download failures can be retried. A complete fresh-machine installation still needs validation. Model downloads returned HTTP 403 on the development network; successful Mac runtime tests used existing weights, not successful fresh downloads. Automated tests cover consent, platform/backend selection, CUDA prerequisite failures, mocked CUDA streaming, completed-file reuse and preservation of inconsistent files without actual large downloads or NVIDIA execution.
 
 Use OpenCode Desktop 2.x. The package uses the experimental GUI API (`@opencode/plugin` 2.2.6). Install this repository/branch using your OpenCode plugin installer, or install dependencies in a permanent checkout and add that directory to your OpenCode `plugins` configuration. Do not replace unrelated configuration.
 
@@ -49,7 +53,7 @@ Model runtimes must be installed separately; selecting a local engine without it
 
 ### Libra runtime layout
 
-The current worker requires macOS with Apple Silicon and a Python environment containing MLX, NumPy, num2words and the dependencies of the upstream Libra frontend. It loads the upstream Python source and model assets from:
+The worker selects MLX on macOS Apple Silicon or CUDA on Linux. Its Python environment needs the selected backend, NumPy, num2words and the dependencies of the upstream Libra frontend. It loads the upstream Python source and model assets from:
 
 ```text
 ~/.local/share/opencode/voice-models/
@@ -62,7 +66,7 @@ The current worker requires macOS with Apple Silicon and a Python environment co
   libra-tts/model/frontend/
 ```
 
-Obtain the runtime source from [ekambrar100/Libra-TTS](https://github.com/ekambrar100/Libra-TTS) and assets from [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS). Follow their installation instructions and review their licenses separately. These assets are not redistributed here. Windows/Linux Libra backends are not integrated in this fork.
+Obtain the runtime source from [ekambrar100/Libra-TTS](https://github.com/ekambrar100/Libra-TTS) and assets from [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS). Follow their installation instructions and review their licenses separately. These assets are not redistributed here. Windows and CPU-only Linux are not supported by this installer.
 
 Portuguese (`pt`) keeps speech normalization enabled. Other languages and automatic detection do not apply Portuguese phonetic hints. Pace requires a style. Normalization never edits the written response. The generated audio remains dependent on the model; pronunciation hints do not guarantee a Brazilian accent.
 
@@ -76,6 +80,8 @@ JavaScript tests include worker transport, PCM playback, automatic reading, dict
 
 ```sh
 python -m unittest discover -s tests -p '*numbers_test.py'
+python -m unittest discover -s tests -p 'local_setup_test.py'
+python -m unittest discover -s tests -p 'cuda_streaming_test.py'
 ```
 
 ## Licensing

@@ -6,6 +6,7 @@ import sys
 import time
 import wave
 import math
+import platform
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,16 +28,24 @@ def main():
     args = parser.parse_args()
     sys.path.insert(0, str(args.model.parent / "source"))
     from libra_tts import LibraTTS
-    import mlx.core as mx
+    backend = "cuda" if platform.system() == "Linux" else "mlx"
+    if backend == "cuda":
+        import torch
+        if not torch.cuda.is_available():
+            raise ValueError("CUDA indisponível. Confira GPU NVIDIA, driver e PyTorch CUDA.")
+        device = str(torch.cuda.get_device_name(0))
+    else:
+        import mlx.core as mx
+        device = str(mx.default_device())
 
     output = sys.stdout.buffer
     with contextlib.redirect_stdout(sys.stderr):
-        model = LibraTTS(model=str(args.model), backend="mlx", batch_size=1)
+        model = LibraTTS(model=str(args.model), backend=backend, batch_size=1, compile=False)
     if model.cfg.voices["nina"]["gender"] != "female":
         raise ValueError("Preset Nina não encontrado")
     with contextlib.redirect_stdout(sys.stderr):
         model.synthesize("Olá.", voice="nina", lang="pt", seed=0)
-    print("VOICE_DIAGNOSTIC:" + json.dumps({"backend": model.backend_name, "device": str(mx.default_device()), "metal_available": mx.metal.is_available()}), file=sys.stderr, flush=True)
+    print("VOICE_DIAGNOSTIC:" + json.dumps({"backend": model.backend_name, "device": device}), file=sys.stderr, flush=True)
     timings = {}
 
     def measured(name, operation):
@@ -79,7 +88,10 @@ def main():
         timings.clear()
         started = time.perf_counter()
         if request.get("stream"):
-            from streaming import stream_audio
+            if backend == "cuda":
+                from cuda_streaming import stream_audio
+            else:
+                from streaming import stream_audio
             streamed_bytes = 0
 
             def emit(audio):
@@ -102,7 +114,7 @@ def main():
         with contextlib.redirect_stdout(sys.stderr):
             audio = np.zeros(1) if request.get("warm") else np.asarray(model.synthesize(text, voice=voice, lang=lang, style=style, pace=pace, seed=seed, sampling=sampling, gap=gap)).reshape(-1)
         if not request.get("warm"):
-            print("VOICE_DIAGNOSTIC:" + json.dumps({"characters": len(text), "device": str(mx.default_device()), "total_seconds": time.perf_counter() - started, "audio_seconds": audio.size / model.sample_rate, **timings}), file=sys.stderr, flush=True)
+            print("VOICE_DIAGNOSTIC:" + json.dumps({"characters": len(text), "device": device, "total_seconds": time.perf_counter() - started, "audio_seconds": audio.size / model.sample_rate, **timings}), file=sys.stderr, flush=True)
         if not audio.size or not np.isfinite(audio).all() or audio.nbytes > 128 * 1024 * 1024:
             raise ValueError("Áudio inválido ou acima do limite")
         buffer = io.BytesIO()
@@ -118,6 +130,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        print("VOICE_ERROR: Não foi possível gerar áudio com Libra TTS.", file=sys.stderr)
+    except Exception as error:
+        detail = str(error) if isinstance(error, (ValueError, ImportError)) else type(error).__name__
+        print("VOICE_ERROR: Não foi possível gerar áudio com Libra TTS: " + detail, file=sys.stderr)
         sys.exit(1)

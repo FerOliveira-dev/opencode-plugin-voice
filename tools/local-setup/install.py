@@ -13,6 +13,22 @@ from pathlib import Path
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
 
 
+def backend_for(system, machine):
+    if system == "Darwin" and machine == "arm64":
+        return "mlx"
+    if system == "Linux" and machine in ("x86_64", "aarch64"):
+        return "cuda"
+    raise ValueError("Suporta Mac Apple Silicon e Linux com GPU NVIDIA/CUDA.")
+
+
+def check_cuda(toolkit=False):
+    if not shutil.which("nvidia-smi"):
+        raise ValueError("Driver NVIDIA ausente: instale o driver e confirme nvidia-smi antes de continuar.")
+    run(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
+    if toolkit and not shutil.which("nvcc"):
+        raise ValueError("Whisper CUDA exige CUDA Toolkit (nvcc). Instale-o antes de compilar; o plugin não instala drivers nem usa sudo.")
+
+
 def report(message):
     print(json.dumps({"message": message}), flush=True)
 
@@ -52,6 +68,9 @@ def verified_download(url, target, digest, size):
 
 
 def prepare_libra(base):
+    backend = backend_for(platform.system(), platform.machine())
+    if backend == "cuda":
+        check_cuda()
     directory = base / "libra-tts"
     directory.mkdir(parents=True, exist_ok=True)
     source = directory / "source"
@@ -67,28 +86,36 @@ def prepare_libra(base):
         report("Criando ambiente Python isolado")
         run([sys.executable, "-m", "venv", str(directory / ".venv")])
     report("Instalando dependências do runtime")
+    if backend == "cuda":
+        report("Instalando PyTorch 2.9.1 / CUDA 12.8 no ambiente isolado (download adicional de vários GB)")
+        run([str(python), "-m", "pip", "install", "torch==2.9.1", "--index-url", "https://download.pytorch.org/whl/cu128"])
+        run([str(python), "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch não inicializou CUDA; confira driver/GPU' "])
+        run([str(python), "-m", "pip", "install", "safetensors>=0.4"])
     run([str(python), "-m", "pip", "install", str(source), "num2words"])
     report("Baixando/reutilizando pesos oficiais do Libra (~1 GB)")
     # The upstream downloader uses its cache to resume/reuse completed assets.
     run([str(python), "-c", "from libra_tts.config import model_dir; import shutil; from pathlib import Path; "
-         "cached=Path(model_dir('Ekam/Libra-TTS','mlx')); target=Path(__import__('sys').argv[1]); "
+         f"cached=Path(model_dir('Ekam/Libra-TTS','{backend}')); target=Path(__import__('sys').argv[1]); "
          "target.mkdir(exist_ok=True); "
          "[(shutil.copytree(p,target/p.name) if p.is_dir() else shutil.copy2(p,target/p.name)) "
          "for p in cached.iterdir() if p.name in ('config.json','tokenizer.json','model.safetensors','codec.safetensors','frontend') and not (target/p.name).exists()]",
          str(directory / "model")])
     report("Validando síntese Libra offline")
     run([str(python), "-c", "from libra_tts import LibraTTS; import numpy as np; import sys; "
-         "m=LibraTTS(model=sys.argv[1],backend='mlx',batch_size=1); "
+         f"m=LibraTTS(model=sys.argv[1],backend='{backend}',batch_size=1,compile=False); "
          "a=m.synthesize('Olá.',voice='nina',lang='pt'); assert a.size and np.isfinite(a).all()", str(directory / "model")])
 
 
 def prepare_whisper(base):
+    backend = backend_for(platform.system(), platform.machine())
+    if backend == "cuda":
+        check_cuda(toolkit=True)
     directory = base / "whisper-cpp"
     directory.mkdir(parents=True, exist_ok=True)
     executable = directory / "bin/whisper-server"
     if not executable.exists():
-        if not shutil.which("clang"):
-            raise ValueError("Instale as ferramentas de desenvolvimento da Apple antes de compilar Whisper. Não serão instaladas silenciosamente.")
+        if not shutil.which("clang") and not shutil.which("cc"):
+            raise ValueError("Instale as ferramentas de desenvolvimento C/C++ antes de compilar Whisper. Não serão instaladas silenciosamente.")
         source = directory / "source"
         if not source.exists():
             report("Obtendo servidor Whisper oficial (v1.9.6)")
@@ -104,7 +131,7 @@ def prepare_whisper(base):
         cmake = str(environment / "bin/cmake")
         build = source / "build"
         report("Compilando whisper-server; pode levar alguns minutos")
-        run([cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release"])
+        run([cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *(["-DGGML_CUDA=ON"] if backend == "cuda" else [])])
         run([cmake, "--build", str(build), "--target", "whisper-server", "-j", "4", "--config", "Release"])
         executable.parent.mkdir(exist_ok=True)
         # Keep libraries alongside the server and retain the build tree (rpaths).
@@ -134,10 +161,9 @@ def main():
     args = parser.parse_args()
     if not args.confirm:
         parser.error("Downloads e instalação exigem --confirm")
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise ValueError("A preparação guiada inicial suporta somente Mac Apple Silicon.")
-    if sys.version_info < (3, 11):
-        raise ValueError("Use Python 3.11 ou superior.")
+    backend_for(platform.system(), platform.machine())
+    if not (3, 11) <= sys.version_info[:2] <= (3, 13):
+        raise ValueError("Use Python 3.11, 3.12 ou 3.13 para compatibilidade com os runtimes fixados.")
     base = args.destination or Path.home() / ".local/share/opencode/voice-models"
     (prepare_libra if args.component == "libra" else prepare_whisper)(base)
     report("Preparação concluída")
