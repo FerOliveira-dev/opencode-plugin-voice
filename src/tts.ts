@@ -77,13 +77,31 @@ export function normalizeForSpeech(text: string, language = "pt-BR"): string {
   return normalizer.normalize(text, language === "auto" || !language ? "pt-BR" : language)
 }
 
+function prepareKnownSpeechTerms(text: string): string {
+  return text
+    .replace(/\bNode\.js\b/gi, "Nôde")
+    .replace(/\bNode\b/gi, "Nôde")
+}
+
+/** A single Enter is a spoken comma; blank lines remain paragraph breaks. */
+function addLineBreakPauses(text: string): string {
+  return text.replace(/[ \t]*\n+[ \t]*/g, (boundary, offset: number) => {
+    const lineBreaks = (boundary.match(/\n/g) ?? []).length
+    const before = text.slice(0, offset).trimEnd()
+    const after = text.slice(offset + boundary.length).trimStart()
+    if (!before || !after) return boundary
+    if (lineBreaks > 1) return "\n\n"
+    return /[,;:.!?…]$/.test(before) ? "\n" : ",\n"
+  })
+}
+
 /**
  * The text that should reach Libra: prose without Markdown, normalized for
  * speech. PT-BR also gets the manual layer: paths become words, units run
  * before number normalization, then the word-level rules run after it.
  */
 export function cleanForSpeech(text: string, language = "pt-BR"): string {
-  const prose = stripMarkdown(text)
+  const prose = addLineBreakPauses(stripMarkdown(prepareKnownSpeechTerms(text)))
   const portuguese = !language || language === "auto" || language.toLowerCase().startsWith("pt")
   if (!portuguese) return normalizeForSpeech(prose, language).trim()
   return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(prose)), language))
@@ -116,7 +134,7 @@ function splitLongSentence(sentence: string, maxChars: number): string[] {
 export function splitForSpeech(text: string, maxChars = 320, language = "pt-BR"): string[] {
   const cleaned = cleanForSpeech(text, language)
   const paragraphs = cleaned
-    .split(/\n{2,}/)
+    .split(/\n+/)
     .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
     .filter(Boolean)
 

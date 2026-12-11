@@ -1,5 +1,7 @@
 import hashlib
 import importlib.util
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -71,25 +73,29 @@ class InstallerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             self.libra_fixture(base)
-            with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda"), patch.object(installer.subprocess, "check_output", return_value=installer.LIBRA_REVISION), patch.object(installer, "run") as run:
+            (base / "libra-tts/source/pyproject.toml").write_text("[build-system]\nrequires = []\nbuild-backend = 'setuptools.build_meta'\n")
+            with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda"), patch.object(installer.subprocess, "check_output", return_value=installer.LIBRA_REVISION), patch.object(installer, "download_model_assets") as download, patch.object(installer, "run") as run:
                 installer.prepare_libra(base)
             commands = [call.args[0] for call in run.call_args_list]
             torch = next(command for command in commands if "torch==2.9.1" in command)
             self.assertEqual(torch[0], str(base / "libra-tts/.venv/bin/python"))
             self.assertIn("https://download.pytorch.org/whl/cu128", torch)
-            self.assertFalse(any("model_dir('Ekam/Libra-TTS'" in part for command in commands for part in command))
+            self.assertTrue(any("--no-deps" in command for command in commands))
+            self.assertFalse(any("huggingface_hub" in part for command in commands for part in command))
             self.assertTrue(any("backend='cuda'" in part for command in commands for part in command))
+            download.assert_called_once_with("libra", base / "libra-tts/model", installer.LIBRA_MODEL_FILES)
 
     def test_existing_source_without_git_or_package_metadata_is_reused(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             source = self.libra_fixture(base)
-            with patch.object(installer.platform, "system", return_value="Darwin"), patch.object(installer.platform, "machine", return_value="arm64"), patch.object(installer.subprocess, "check_output", side_effect=AssertionError("git forbidden")), patch.object(installer, "run") as run:
+            with patch.object(installer.platform, "system", return_value="Darwin"), patch.object(installer.platform, "machine", return_value="arm64"), patch.object(installer.subprocess, "check_output", side_effect=AssertionError("git forbidden")), patch.object(installer, "download_model_assets") as download, patch.object(installer, "run") as run:
                 installer.prepare_libra(base)
             commands = [call.args[0] for call in run.call_args_list]
             self.assertFalse(any(command[0] == "git" for command in commands))
-            self.assertFalse(any("model_dir('Ekam/Libra-TTS'" in part for command in commands for part in command))
+            self.assertFalse(any("huggingface_hub" in part for command in commands for part in command))
             self.assertTrue(any("mlx>=0.29" in command for command in commands))
+            download.assert_called_once_with("libra", base / "libra-tts/model", installer.LIBRA_MODEL_FILES)
             self.assertEqual((source / "libra_tts/api.py").read_text(), "# synthetic fixture\n")
 
     def test_incomplete_source_reports_missing_file_without_overwriting(self):
@@ -101,30 +107,55 @@ class InstallerTest(unittest.TestCase):
                 installer.validate_libra_source(source, "mlx")
             self.assertTrue((source / "libra_tts/config.py").exists())
 
-    def test_incomplete_model_downloads_only_missing_files(self):
+    def test_libra_model_files_use_release_manifest_and_versioned_github_urls(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            source = self.libra_fixture(base)
-            model = base / "libra-tts/model"
-            (model / "frontend/en_acronyms.txt").unlink()
-            def download(command):
-                compile(command[2], "download", "exec")
-                self.assertEqual(command[5:], ["frontend/en_acronyms.txt"])
-                (model / "frontend/en_acronyms.txt").write_bytes(b"downloaded")
-            with patch.object(installer, "run", side_effect=download):
-                installer.prepare_libra_model("python", source, base / "libra-tts", "mlx")
-            self.assertEqual((model / "model.safetensors").read_bytes(), b"synthetic")
+            manifest_assets = []
+            for name in installer.LIBRA_MODEL_FILES:
+                content = b"synthetic " + name.encode()
+                asset_name = Path(name).name
+                manifest_assets.append({
+                    "path": f"libra/{name}",
+                    "asset": asset_name,
+                    "bytes": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                    "download_url": f"{installer.MODEL_RELEASE_URL}/{asset_name}",
+                })
+            manifest = {"release": installer.MODEL_RELEASE_TAG, "assets": manifest_assets}
+            target = base / "libra-tts/model"
+            with patch.object(installer, "load_model_manifest", return_value=manifest), patch.object(installer, "verified_download") as download:
+                installer.prepare_libra_model(base / "libra-tts")
+            self.assertEqual(download.call_count, len(installer.LIBRA_MODEL_FILES))
+            for name, call in zip(installer.LIBRA_MODEL_FILES, download.call_args_list):
+                args = call.args
+                self.assertEqual(args[0], f"{installer.MODEL_RELEASE_URL}/{Path(name).name}")
+                self.assertEqual(args[1], target / name)
 
-    def test_empty_local_model_is_preserved_without_downloading(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            source = self.libra_fixture(base)
-            file = base / "libra-tts/model/model.safetensors"
-            file.write_bytes(b"")
-            with patch.object(installer, "run") as run, self.assertRaisesRegex(ValueError, "inconsistentes"):
-                installer.prepare_libra_model("python", source, base / "libra-tts", "mlx")
-            run.assert_not_called()
-            self.assertEqual(file.read_bytes(), b"")
+    def test_manifest_digest_is_pinned_before_entries_are_used(self):
+        data = json.dumps({"release": installer.MODEL_RELEASE_TAG, "assets": []}).encode()
+        response = io.BytesIO(data)
+        with patch.object(installer, "MODEL_MANIFEST_SHA256", hashlib.sha256(data).hexdigest()), patch.object(installer.urllib.request, "urlopen", return_value=response) as urlopen:
+            manifest = installer.load_model_manifest()
+        self.assertEqual(manifest["release"], installer.MODEL_RELEASE_TAG)
+        urlopen.assert_called_once_with(installer.MODEL_MANIFEST_URL, timeout=30)
+
+    def test_unpinned_or_invalid_manifest_is_rejected(self):
+        response = io.BytesIO(b'{"release":"voice-models-v1","assets":[]}')
+        with patch.object(installer.urllib.request, "urlopen", return_value=response), self.assertRaisesRegex(ValueError, "não corresponde"):
+            installer.load_model_manifest()
+
+    def test_manifest_cannot_redirect_asset_download_to_another_host(self):
+        asset = {
+            "path": "whisper/ggml-large-v3-turbo-q5_0.bin",
+            "asset": "ggml-large-v3-turbo-q5_0.bin",
+            "bytes": 1,
+            "sha256": "0" * 64,
+            "download_url": "https://huggingface.co/malicious.bin",
+        }
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer, "load_model_manifest", return_value={"release": installer.MODEL_RELEASE_TAG, "assets": [asset]}), patch.object(installer, "verified_download") as download:
+            with self.assertRaisesRegex(ValueError, "Entrada inválida"):
+                installer.download_model_assets("whisper", Path(directory), (installer.WHISPER_MODEL_FILE,))
+        download.assert_not_called()
 
     def test_whisper_linux_build_enables_cuda(self):
         with tempfile.TemporaryDirectory() as directory:

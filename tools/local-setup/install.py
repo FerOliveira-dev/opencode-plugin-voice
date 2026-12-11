@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -11,9 +12,15 @@ import urllib.request
 from pathlib import Path
 
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
+MODEL_RELEASE_TAG = "voice-models-v1"
+MODEL_RELEASE_URL = f"https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/download/{MODEL_RELEASE_TAG}"
+MODEL_MANIFEST_URL = f"{MODEL_RELEASE_URL}/manifest.json"
+MODEL_MANIFEST_SHA256 = "a767741faffd672c2f83addba8fbb6256b3985644f03b7084f734d08f39ad13f"
+MODEL_MANIFEST_MAX_BYTES = 64 * 1024
 LIBRA_SOURCE_FILES = ("__init__.py", "api.py", "config.py", "frontend.py", "prompt.py")
 LIBRA_MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors", "codec.safetensors",
                      "frontend/en_lexicon.tsv", "frontend/en_acronyms.txt", "frontend/zh_rare_tokens.json")
+WHISPER_MODEL_FILE = "ggml-large-v3-turbo-q5_0.bin"
 
 
 def missing_files(directory, names):
@@ -28,29 +35,56 @@ def validate_libra_source(source, backend):
         raise ValueError("Código Libra incompleto; arquivos ausentes ou vazios: " + ", ".join(missing) + ". Os arquivos existentes foram preservados.")
 
 
-def prepare_libra_model(python, source, directory, backend):
-    target = directory / "model"
-    missing = missing_files(target, LIBRA_MODEL_FILES)
-    if not missing:
-        report("Reutilizando pesos locais do Libra; sem consultar o Hugging Face")
-        return
-    inconsistent = [name for name in missing if (target / name).exists()]
-    if inconsistent:
-        raise ValueError("Arquivos locais Libra vazios ou inconsistentes; preservados: " + ", ".join(inconsistent))
-    report("Baixando/reutilizando arquivos ausentes do Libra: " + ", ".join(missing))
-    run([str(python), "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
-         "from libra_tts.config import model_dir; import shutil; from pathlib import Path; "
-         f"cached=Path(model_dir('Ekam/Libra-TTS','{backend}')); target=Path(sys.argv[2]); "
-         "target.mkdir(exist_ok=True)\n"
-         "for name in sys.argv[3:]:\n"
-         "    destination = target / name\n"
-         "    if destination.exists():\n"
-         "        continue\n"
-         "    destination.parent.mkdir(parents=True, exist_ok=True)\n"
-         "    shutil.copy2(cached / name, destination)\n", str(source), str(target), *missing])
-    remaining = missing_files(target, LIBRA_MODEL_FILES)
-    if remaining:
-        raise ValueError("Modelo Libra incompleto; arquivos ausentes ou vazios: " + ", ".join(remaining))
+def load_model_manifest():
+    with urllib.request.urlopen(MODEL_MANIFEST_URL, timeout=30) as response:
+        data = response.read(MODEL_MANIFEST_MAX_BYTES + 1)
+    if len(data) > MODEL_MANIFEST_MAX_BYTES:
+        raise ValueError("Manifesto de modelos excedeu o tamanho permitido.")
+    if hashlib.sha256(data).hexdigest() != MODEL_MANIFEST_SHA256:
+        raise ValueError("Manifesto de modelos não corresponde à versão fixada no instalador.")
+    try:
+        manifest = json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Manifesto de modelos inválido.") from error
+    if not isinstance(manifest, dict) or manifest.get("release") != MODEL_RELEASE_TAG or not isinstance(manifest.get("assets"), list):
+        raise ValueError("Manifesto de modelos inválido ou de outra release.")
+    return manifest
+
+
+def download_model_assets(component, destination, names):
+    if component not in ("libra", "whisper"):
+        raise ValueError("Componente de modelo inválido.")
+    manifest = load_model_manifest()
+    prefix = component
+    entries = {}
+    for asset in manifest["assets"]:
+        if not isinstance(asset, dict) or not isinstance(asset.get("path"), str):
+            raise ValueError("Manifesto contém uma entrada de modelo inválida.")
+        if asset["path"] in entries:
+            raise ValueError("Manifesto contém caminhos de modelo duplicados.")
+        entries[asset["path"]] = asset
+
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        manifest_path = f"{prefix}/{name}"
+        asset = entries.get(manifest_path)
+        if not asset:
+            raise ValueError(f"Arquivo ausente no manifesto de modelos: {manifest_path}")
+        asset_name = asset.get("asset")
+        digest = asset.get("sha256")
+        size = asset.get("bytes")
+        expected_url = f"{MODEL_RELEASE_URL}/{asset_name}" if isinstance(asset_name, str) else ""
+        if (not asset_name or Path(asset_name).name != asset_name or not re.fullmatch(r"[A-Za-z0-9._-]+", asset_name)
+                or asset_name != Path(name).name or asset.get("download_url") != expected_url
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or type(size) is not int or size <= 0):
+            raise ValueError(f"Entrada inválida no manifesto de modelos: {manifest_path}")
+        report(f"Baixando/reutilizando {component}: {name}")
+        verified_download(expected_url, destination / name, digest, size)
+
+
+def prepare_libra_model(directory):
+    download_model_assets("libra", directory / "model", LIBRA_MODEL_FILES)
 
 
 def backend_for(system, machine):
@@ -130,14 +164,14 @@ def prepare_libra(base):
         run([str(python), "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch não inicializou CUDA; confira driver/GPU' "])
         run([str(python), "-m", "pip", "install", "safetensors>=0.4"])
     if (source / "pyproject.toml").is_file():
-        run([str(python), "-m", "pip", "install", str(source)])
+        run([str(python), "-m", "pip", "install", "--no-deps", str(source)])
     else:
-        report("Reutilizando código local sem metadados de pacote; instalando somente dependências")
-        dependencies = ["numpy>=1.24", "tokenizers>=0.20", "soundfile>=0.12", "huggingface_hub>=0.24"]
-        if backend == "mlx":
-            dependencies.append("mlx>=0.29")
-        run([str(python), "-m", "pip", "install", *dependencies])
-    prepare_libra_model(python, source, directory, backend)
+        report("Reutilizando código local sem metadados de pacote; instalando dependências compatíveis")
+    dependencies = ["numpy>=1.24", "tokenizers>=0.20", "soundfile>=0.12"]
+    if backend == "mlx":
+        dependencies.append("mlx>=0.29")
+    run([str(python), "-m", "pip", "install", *dependencies])
+    prepare_libra_model(directory)
     report("Validando síntese Libra offline")
     run([str(python), "-c", "import sys; sys.path.insert(0, sys.argv[2]); from libra_tts import LibraTTS; import numpy as np; "
          f"m=LibraTTS(model=sys.argv[1],backend='{backend}',batch_size=1,compile=False); "
@@ -178,16 +212,7 @@ def prepare_whisper(base):
                 shutil.copy2(file, executable.parent / file.name)
         if not executable.exists():
             raise ValueError("A compilação não produziu whisper-server.")
-    report("Consultando metadados oficiais do modelo Whisper")
-    name = "ggml-large-v3-turbo-q5_0.bin"
-    with urllib.request.urlopen("https://huggingface.co/api/models/ggerganov/whisper.cpp?blobs=true", timeout=30) as response:
-        metadata = json.load(response)
-    entry = next(item for item in metadata["siblings"] if item["rfilename"] == name)
-    revision = metadata["sha"]
-    lfs = entry["lfs"]
-    report("Baixando/reutilizando Whisper large-v3-turbo Q5")
-    verified_download(f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}/{name}",
-                      base / "whisper-cpp" / name, lfs["sha256"], lfs["size"])
+    download_model_assets("whisper", directory, (WHISPER_MODEL_FILE,))
     run([str(executable), "--help"])
 
 

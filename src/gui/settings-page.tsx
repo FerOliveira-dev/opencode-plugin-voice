@@ -241,7 +241,7 @@ export function VoiceSettingsPage() {
             />
           </div>
         </ui.SettingsRow>
-        <ui.SettingsRow title="Prompt" description="Optional vocabulary and context hint for the model.">
+        <ui.SettingsRow title="Prompt" description="Optional vocabulary/context hint for transcription; it is not a reliable punctuation or formatting instruction.">
           <ui.TextInput
             value={s().prompt}
             onInput={(value) => patchStt({ prompt: value })}

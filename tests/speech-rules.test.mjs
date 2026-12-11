@@ -24,6 +24,10 @@ const KEPT = [
   ["11 · HTTPS soletrado", "HTTPS", "agá tê tê pê ésse"],
   ["11 · HTTP soletrado", "HTTP", "agá tê tê pê"],
   ["8 · termo do domínio main", "main", "mêin"],
+  ["8 · venv pronunciado venvi", "venv", "venvi"],
+  ["8 · qualquer extensão .cpp pronuncia letras", "arquivo.cpp", "arquivo cê pê pê"],
+  ["8 · cpp isolado pronuncia letras", "cpp", "cê pê pê"],
+  ["8 · C++ pronuncia cê mais mais", "C++", "cê mais mais"],
   ["8 · termo do domínio internal", "internal", "intârnal"],
   ["8 · termo do domínio Contestation", "Contestation", "contêsteichan"],
   ["8 · termo do domínio PHPStan", "PHPStan", "pê agá pê stén"],
@@ -38,6 +42,7 @@ const KEPT = [
   ["34 · sigla isolada", "RPC", "érre pê cê"],
   ["33 · whitelist não soletra", "PENDING", "PENDING"],
   ["33 · whitelist não soletra GET", "GET", "GET"],
+  ["33 · CUDA pronunciado como palavra", "CUDA", "CUDA"],
   ["33 · hexadecimal não é sigla", "DEADBE", "DEADBE"],
 ]
 

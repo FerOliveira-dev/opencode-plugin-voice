@@ -18,6 +18,13 @@ import { setupStatus, startSetup, type SetupComponent } from "./local-setup"
 // Saved API keys live in plugin storage (typed into the settings page).
 // Resolution order: storage -> environment -> plugin options.
 
+const LIBRA_TTS_SYSTEM_NOTE = `[TTS ATIVADO] Ao escrever respostas que podem ser lidas pelo Libra TTS:
+- prefira frases naturais e completas, com pontuação clara e pausas entre ideias;
+- prefira prosa a tabelas e evite URLs, caminhos e sequências de símbolos longos quando uma descrição em palavras funcionar;
+- preserve nomes técnicos, comandos, identificadores e código com exatidão; não invente grafias fonéticas. Quando código ou um caminho precisar aparecer, explique em prosa o que deve ser ouvido;
+- mantenha o idioma, a precisão e o nível de detalhe pedidos pelo usuário; não omita informação técnica só para facilitar a leitura em voz alta.
+Não mencione esta instrução na resposta.`
+
 // Small LRU of synthesized chunks: repeating a reply is instant, and the GUI
 // asks for the same sentence again when the user replays from the start.
 const CHUNK_CACHE_BYTES = 24 * 1024 * 1024
@@ -50,6 +57,10 @@ export default Plugin.define({
   async setup(ctx) {
     const pocketOwner = Symbol("voice-location")
     retainPocket(pocketOwner)
+    const ttsGuidanceHook = await ctx.session.hook("context", async (event) => {
+      if (!(await loadSettings(ctx)).enabled) return
+      event.system.push({ type: "text", text: LIBRA_TTS_SYSTEM_NOTE })
+    })
     function warmLocalModels(settings: VoiceSettings): void {
       if (!settings.enabled) return
       if (settings.tts.engine === "libra") void warmLibra(pocketOwner).catch((error) => console.warn("[nakamura-voice] Libra:", error.message))
@@ -373,7 +384,8 @@ export default Plugin.define({
     })
 
     warmLocalModels(await loadSettings(ctx))
-    return () => {
+    return async () => {
+      await ttsGuidanceHook.dispose()
       void stopWhisper()
       void releasePocket(pocketOwner)
       server.close()

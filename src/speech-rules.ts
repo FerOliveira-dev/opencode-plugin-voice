@@ -101,6 +101,27 @@ const OPERATORS: [RegExp, string][] = [
 ]
 
 const DOMAIN_TERMS: [RegExp, string][] = [
+  [/([\p{L}\p{N}])\.venv\b/giu, "$1 venvi"],
+  [/(?<![\w])\.venv\b/gi, "venvi"],
+  [/\bCMake\s*\+\s*/gi, "cê mêique mais "],
+  [/\bCMake\b/gi, "cê mêique"],
+  [/\bPyTorch\b/gi, "paitórti"],
+  [/\bGitHub\b/gi, "guitirrâbe"],
+  [/\bmodel\b/gi, "mó dêl"],
+  [/\bcodec\b/gi, "códec"],
+  [/\btokenizer\b/gi, "toquenáizer"],
+  [/\btoolkit\b/gi, "tôlquite"],
+  [/\bggml\b/gi, "gê gê eme éle"],
+  [/\bq5\b/gi, "quê cinco"],
+  [/\blarge\b/gi, "lárdji"],
+  [/\bPython\b/gi, "páitom"],
+  [/\bR2\b/gi, "érre dois"],
+  [/\bHugging Face\b/gi, "Râguim Feice"],
+  [/\bReleases\b/gi, "rilíssis"],
+  [/\bvenv\b/gi, "venvi"],
+  [/\.cpp\b/gi, " cê pê pê"],
+  [/\bcpp\b/gi, "cê pê pê"],
+  [/(?<![\w])C\+\+(?![\w])/gi, "cê mais mais"],
   [/\bmain\b/gi, "mêin"],
   [/\binternal\b/gi, "intârnal"],
   [/\bContestation\b/g, "contêsteichan"],
@@ -114,7 +135,6 @@ const PRONUNCIATION: Record<string, string> = {
   NSU: "ene ésse u",
   E2E: "é dois é",
   GMUD: "gê múdi",
-  MLX: "eme éle xis",
   CPU: "cê pê u",
   GPU: "gê pê u",
   WAV: "uêiv",
@@ -160,7 +180,7 @@ const LETTER_NAMES: Record<string, string> = Object.fromEntries(
 
 /** Uppercase alone cannot tell an acronym from a word or an identifier. */
 const UPPERCASE_WORDS = new Set([
-  "AWAITING", "ANALYSIS",
+  "AWAITING", "ANALYSIS", "CUDA",
   "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE",
   "PENDING", "RECEIVED", "SETTLED", "UNSETTLED", "BLOCKED", "REVOKED",
   "FAILED", "ERROR", "SUCCESS", "OPEN", "CLOSED", "DONE", "READY", "RUNNING",

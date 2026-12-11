@@ -67,3 +67,28 @@ test("splitForSpeech keeps paragraphs separate and drops table/code", () => {
     ["Primeiro parágrafo com uma frase.", "Segundo parágrafo com outra frase."],
   )
 })
+
+test("single line breaks become comma pauses without duplicating punctuation", () => {
+  assert.equal(cleanForSpeech("Primeira linha\nsegunda linha."), "Primeira linha,\nsegunda linha.")
+  assert.equal(cleanForSpeech("Primeira frase.\nSegunda frase."), "Primeira frase.\nSegunda frase.")
+  assert.deepEqual(splitForSpeech("Primeira linha\nsegunda linha."), ["Primeira linha,", "segunda linha."])
+})
+
+test("technical terms use their curated spoken forms after normalization", () => {
+  assert.equal(cleanForSpeech("Node e Node.js."), "Nôde e Nôde.")
+  assert.equal(cleanForSpeech("GitHub"), "guitirrâbe")
+  assert.equal(cleanForSpeech("Hugging Face"), "Râguim Feice")
+  assert.equal(cleanForSpeech("Python"), "páitom")
+  assert.equal(cleanForSpeech("PyTorch"), "paitórti")
+  assert.equal(cleanForSpeech("model"), "mó dêl")
+  assert.equal(cleanForSpeech("venv, whisper.cpp ou llama.cpp."), "venvi, whisper cê pê pê ou llama cê pê pê.")
+  assert.equal(cleanForSpeech("arquivo.cpp"), "arquivo cê pê pê")
+  assert.equal(cleanForSpeech("cpp e C++."), "cê pê pê e cê mais mais.")
+  assert.equal(cleanForSpeech("tokenizer"), "toquenáizer")
+  assert.equal(cleanForSpeech("toolkit"), "tôlquite")
+  assert.equal(
+    cleanForSpeech("Node.js com .venv, PyTorch, model, codec, tokenizer e CMake + C++ compiler."),
+    "Nôde com venvi, paitórti, mó dêl, códec, toquenáizer e cê mêique mais cê mais mais compiler.",
+  )
+  assert.equal(cleanForSpeech("PyTorch/MLX."), "paitórti ême éle xis.")
+})
