@@ -26,7 +26,7 @@ Para instalar apenas os runtimes locais, sem baixar modelos:
 curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh -s -- --bootstrap-only
 ```
 
-Você pode repetir o comando completo para retomar a instalação; arquivos verificados são reutilizados. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
+Você pode repetir o comando completo para retomar a instalação; ele pede ao OpenCode para atualizar o plugin antes de executar o instalador, reutilizando os modelos já verificados. Se a atualização falhar, o setup para em vez de executar uma cópia antiga do cache. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
 
 O Libra instala um ambiente Python isolado e baixa cerca de 1 GB de pesos. O Whisper baixa o modelo `large-v3-turbo-q5_0` (cerca de 547 MiB) e compila o servidor local `whisper.cpp`. No Ubuntu, o ambiente do Libra instala PyTorch com CUDA e pode baixar vários GB adicionais. A preparação pode levar algum tempo; arquivos concluídos são reutilizados e downloads parciais podem ser retomados.
 
@@ -39,6 +39,7 @@ O script inicial vem de `raw.githubusercontent.com`; o OpenCode obtém o plugin 
 ### Ubuntu: observações importantes
 
 - A instalação verifica o driver com `nvidia-smi`; o Whisper CUDA também precisa encontrar `nvcc`.
+- A pré-checagem do Whisper exige um Toolkit completo: compilador executável, headers e `libcudart.so`. O setup procura o Toolkit do `nvcc` no `PATH` e os locais convencionais `/usr/local/cuda` e `/opt/cuda`. Para instalações em outro local, exporte `CUDAToolkit_ROOT` com a raiz do Toolkit antes de executar o comando; `CUDA_HOME` e `CUDA_PATH` também são aceitos. Uma raiz explicitamente configurada, mas incompleta, gera erro em vez de selecionar outra silenciosamente.
 - O PyTorch CUDA instalado no ambiente Python não substitui o CUDA Toolkit necessário para compilar o Whisper.
 - Mantenha os diretórios do CUDA Toolkit no `PATH` ao iniciar o OpenCode.
 - A compilação e a inferência dependem da GPU e dos drivers locais; o suporte Linux/CUDA é experimental e ainda precisa de validação em hardware real.

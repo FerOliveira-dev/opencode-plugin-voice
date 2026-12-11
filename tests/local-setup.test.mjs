@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -70,3 +70,60 @@ test("OpenCode package ships its setup files without a Git preparation build scr
   assert.equal(packageJson.scripts.build, undefined)
   assert.equal(typeof packageJson.scripts["build:dist"], "string")
 })
+
+for (const updateFails of [false, true]) {
+  test(`bootstrap updates the configured package before handoff (update failure: ${updateFails})`, () => {
+    const root = mkdtempSync(join(tmpdir(), "voice-bootstrap-"))
+    try {
+      const bin = join(root, "bin")
+      const cache = join(root, "cache with spaces")
+      mkdirSync(bin)
+      const log = join(root, "calls")
+      writeFileSync(join(bin, "opencode"), `#!/bin/sh
+printf '%s %s %s\\n' "$1" "$2" "$3" >> "$MOCK_LOG"
+case "$1 $2" in
+  'plugin add') exit 0 ;;
+  'plugin update') exit ${updateFails ? 1 : 0} ;;
+  'debug paths') printf 'cache       %s\\n' "$MOCK_CACHE" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 })
+      let newest
+      for (const [bucket, time, spec] of [
+        ["a-new", 200, "github:FerOliveira-dev/opencode-plugin-voice"],
+        ["z-old", 100, "github:FerOliveira-dev/opencode-plugin-voice"],
+        ["zz-other", 300, "github:other/opencode-plugin-voice"],
+      ]) {
+        const install = join(cache, "npm", bucket, "123")
+        const pkg = join(install, "node_modules/opencode-plugin-voice")
+        mkdirSync(join(pkg, "tools/voice-setup-cli"), { recursive: true })
+        writeFileSync(join(install, "package.json"), JSON.stringify({ dependencies: { "opencode-plugin-voice": spec } }))
+        utimesSync(join(install, "package.json"), time, time)
+        writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "opencode-plugin-voice" }))
+        writeFileSync(join(pkg, "tools/voice-setup-cli/install.py"), "# fixture")
+        writeFileSync(join(pkg, "setup.sh"), '#!/bin/sh\nprintf "HANDOFF %s %s\\n" "$0" "$1"\n')
+        if (bucket === "a-new") newest = pkg
+      }
+      const result = spawnSync("sh", ["-s", "--", "--bootstrap-only"], {
+        input: readFileSync(new URL("../setup.sh", import.meta.url)),
+        encoding: "utf8",
+        cwd: root,
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MOCK_CACHE: cache, MOCK_LOG: log },
+      })
+      const calls = readFileSync(log, "utf8").trim().split("\n")
+      assert.deepEqual(calls.slice(0, 2), [
+        "plugin add github:FerOliveira-dev/opencode-plugin-voice",
+        "plugin update github:FerOliveira-dev/opencode-plugin-voice",
+      ])
+      if (updateFails) {
+        assert.notEqual(result.status, 0)
+        assert.doesNotMatch(result.stdout, /HANDOFF/)
+      } else {
+        assert.equal(result.status, 0, result.stderr)
+        assert.ok(result.stdout.includes(`HANDOFF ${newest}/setup.sh --installed-bootstrap-only`), result.stdout)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+}

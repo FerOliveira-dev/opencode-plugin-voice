@@ -53,17 +53,23 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   [ -n "$OPENCODE_BIN" ] || fail "OpenCode não foi encontrado no PATH. Instale o OpenCode e abra um terminal que reconheça o comando opencode."
   say "Instalando o plugin no OpenCode: $PLUGIN_SPEC"
   "$OPENCODE_BIN" plugin add "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu instalar o plugin. Confira a versão do OpenCode e a conexão com o GitHub."
+  say "Verificando a versão mais recente do instalador pelo OpenCode."
+  "$OPENCODE_BIN" plugin update "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu atualizar o plugin; a cópia antiga não será executada."
 
   DEBUG_PATHS=$("$OPENCODE_BIN" debug paths) || fail "não foi possível consultar os diretórios do OpenCode."
   CACHE_ROOT=$(printf '%s\n' "$DEBUG_PATHS" | sed -n 's/^cache[[:space:]]*//p' | sed -n '1p')
   [ -n "$CACHE_ROOT" ] || fail "o OpenCode não informou o diretório do cache."
   PACKAGE_DIR=""
   for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$PLUGIN_NAME"; do
+    [ -f "$candidate/../../package.json" ] || continue
+    grep -Fq "\"$PLUGIN_SPEC\"" "$candidate/../../package.json" || continue
     [ -f "$candidate/package.json" ] || continue
     [ -f "$candidate/setup.sh" ] || continue
     [ -f "$candidate/tools/voice-setup-cli/install.py" ] || continue
     if grep -Eq '"name"[[:space:]]*:[[:space:]]*"opencode-plugin-voice"' "$candidate/package.json"; then
-      PACKAGE_DIR=$candidate
+      if [ -z "$PACKAGE_DIR" ] || [ "$candidate/../../package.json" -nt "$PACKAGE_DIR/../../package.json" ]; then
+        PACKAGE_DIR=$candidate
+      fi
     fi
   done
   [ -n "$PACKAGE_DIR" ] || fail "o plugin foi instalado, mas os arquivos de setup não apareceram no cache esperado do OpenCode ($CACHE_ROOT/npm)."
@@ -116,6 +122,7 @@ clean_env() {
     HTTP_PROXY="${HTTP_PROXY:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" ALL_PROXY="${ALL_PROXY:-}" NO_PROXY="${NO_PROXY:-}" \
     http_proxy="${http_proxy:-}" https_proxy="${https_proxy:-}" all_proxy="${all_proxy:-}" no_proxy="${no_proxy:-}" \
     SSL_CERT_FILE="${SSL_CERT_FILE:-}" CURL_CA_BUNDLE="${CURL_CA_BUNDLE:-}" \
+    CUDAToolkit_ROOT="${CUDAToolkit_ROOT:-}" CUDA_HOME="${CUDA_HOME:-}" CUDA_PATH="${CUDA_PATH:-}" \
     "$@"
 }
 

@@ -21,6 +21,7 @@ LIBRA_SOURCE_FILES = ("__init__.py", "api.py", "config.py", "frontend.py", "prom
 LIBRA_MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors", "codec.safetensors",
                      "frontend/en_lexicon.tsv", "frontend/en_acronyms.txt", "frontend/zh_rare_tokens.json")
 WHISPER_MODEL_FILE = "ggml-large-v3-turbo-q5_0.bin"
+CUDA_DEFAULT_ROOTS = ("/usr/local/cuda", "/opt/cuda")
 
 
 def missing_files(directory, names):
@@ -95,12 +96,32 @@ def backend_for(system, machine):
     raise ValueError("Suporta Mac Apple Silicon e Linux com GPU NVIDIA/CUDA.")
 
 
+def cuda_toolkit_root():
+    configured = next((os.environ[name] for name in ("CUDAToolkit_ROOT", "CUDA_HOME", "CUDA_PATH") if os.environ.get(name)), None)
+    nvcc = shutil.which("nvcc")
+    candidates = [Path(configured)] if configured else ([Path(nvcc).resolve().parent.parent] if nvcc else [])
+    if not configured:
+        candidates.extend(Path(value) for value in CUDA_DEFAULT_ROOTS)
+    for root in candidates:
+        libraries = (root / "lib64", root / "lib")
+        includes = (root / "include",)
+        targets = root / "targets"
+        if targets.is_dir():
+            libraries += tuple(targets.glob("*/lib"))
+            includes += tuple(targets.glob("*/include"))
+        if ((root / "bin/nvcc").is_file() and os.access(root / "bin/nvcc", os.X_OK)
+                and any((directory / "cuda_runtime.h").is_file() for directory in includes)
+                and any((directory / "libcudart.so").is_file() for directory in libraries)):
+            return root.resolve()
+    raise ValueError("CUDA Toolkit completo não encontrado: são necessários nvcc executável, cuda_runtime.h e libcudart.so. Configure CUDAToolkit_ROOT para a raiz do Toolkit. Um launcher nvcc de um ambiente Python não é suficiente.")
+
+
 def check_cuda(toolkit=False):
     if not shutil.which("nvidia-smi"):
         raise ValueError("Driver NVIDIA ausente: instale o driver e confirme nvidia-smi antes de continuar.")
     run(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
-    if toolkit and not shutil.which("nvcc"):
-        raise ValueError("Whisper CUDA exige CUDA Toolkit (nvcc). Instale-o antes de compilar; o plugin não instala drivers nem usa sudo.")
+    if toolkit:
+        cuda_toolkit_root()
 
 
 def has_cxx_toolchain():
@@ -208,8 +229,13 @@ def prepare_whisper(base):
         run([str(environment / "bin/python"), "-m", "pip", "install", "cmake==3.31.6"])
         cmake = str(environment / "bin/cmake")
         build = source / "build"
+        cuda_flags = []
+        if backend == "cuda":
+            toolkit = cuda_toolkit_root()
+            report(f"Usando CUDA Toolkit completo em {toolkit}")
+            cuda_flags = ["-DGGML_CUDA=ON", f"-DCUDAToolkit_ROOT={toolkit}", f"-DCMAKE_CUDA_COMPILER={toolkit / 'bin/nvcc'}"]
         report("Compilando whisper-server; pode levar alguns minutos")
-        run([cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *(["-DGGML_CUDA=ON"] if backend == "cuda" else [])])
+        run([cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *cuda_flags])
         run([cmake, "--build", str(build), "--target", "whisper-server", "-j", "4", "--config", "Release"])
         executable.parent.mkdir(exist_ok=True)
         # Keep libraries alongside the server and retain the build tree (rpaths).

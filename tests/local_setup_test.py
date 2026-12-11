@@ -64,10 +64,54 @@ class InstallerTest(unittest.TestCase):
             self.assertFalse((Path(directory) / "libra-tts").exists())
 
     def test_whisper_cuda_requires_toolkit(self):
-        with patch.object(installer.shutil, "which", side_effect=lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None), patch.object(installer, "run") as run:
+        with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()), patch.object(installer.shutil, "which", side_effect=lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None), patch.object(installer, "run") as run:
             with self.assertRaisesRegex(ValueError, "CUDA Toolkit"):
                 installer.check_cuda(toolkit=True)
             run.assert_called_once()
+
+    def test_cuda_toolkit_ignores_python_launcher_and_finds_complete_installation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            wrapper = base / "pyenv/bin/nvcc"
+            wrapper.parent.mkdir(parents=True)
+            wrapper.write_text("# Python launcher\n")
+            toolkit = base / "cuda"
+            for name in ("bin/nvcc", "include/cuda_runtime.h", "lib64/libcudart.so"):
+                file = toolkit / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("fixture")
+            (toolkit / "bin/nvcc").chmod(0o755)
+            with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer.shutil, "which", return_value=str(wrapper)), patch.object(installer, "CUDA_DEFAULT_ROOTS", (str(toolkit),)):
+                self.assertEqual(installer.cuda_toolkit_root(), toolkit.resolve())
+
+    def test_cuda_toolkit_rejects_compiler_without_runtime_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("bin/nvcc", "include/cuda_runtime.h"):
+                file = root / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("fixture")
+            (root / "bin/nvcc").chmod(0o755)
+            with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer.shutil, "which", return_value=str(root / "bin/nvcc")), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()):
+                with self.assertRaisesRegex(ValueError, "libcudart.so"):
+                    installer.cuda_toolkit_root()
+
+    def test_cuda_toolkit_respects_custom_root_without_nvcc_on_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "custom-toolkit"
+            for name in ("bin/nvcc", "targets/aarch64-linux/include/cuda_runtime.h", "targets/aarch64-linux/lib/libcudart.so"):
+                file = root / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("fixture")
+            (root / "bin/nvcc").chmod(0o755)
+            for variable in ("CUDAToolkit_ROOT", "CUDA_HOME", "CUDA_PATH"):
+                with self.subTest(variable=variable), patch.dict(installer.os.environ, {variable: str(root)}, clear=True), patch.object(installer.shutil, "which", return_value=None), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()):
+                    self.assertEqual(installer.cuda_toolkit_root(), root.resolve())
+
+    def test_invalid_explicit_cuda_root_does_not_silently_select_other_toolkit(self):
+        with patch.dict(installer.os.environ, {"CUDAToolkit_ROOT": "/nonexistent/explicit-toolkit"}, clear=True), patch.object(installer.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "CUDAToolkit_ROOT"):
+                installer.cuda_toolkit_root()
 
     def test_cuda_libra_installs_isolated_torch_and_selects_cuda_weights(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -163,11 +207,14 @@ class InstallerTest(unittest.TestCase):
             source = base / "whisper-cpp/source"
             (source / "build/bin").mkdir(parents=True)
             (source / "build/bin/whisper-server").write_bytes(b"synthetic binary")
-            with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda") as cuda, patch.object(installer.shutil, "which", return_value="/usr/bin/cc"), patch.object(installer.subprocess, "check_output", return_value="v1.9.6"), patch.object(installer, "run") as run, patch.object(installer.urllib.request, "urlopen", side_effect=RuntimeError("stop before model download")):
+            with patch.object(installer, "cuda_toolkit_root", return_value=Path("/fixture/cuda")), patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer, "check_cuda") as cuda, patch.object(installer.shutil, "which", return_value="/usr/bin/cc"), patch.object(installer.subprocess, "check_output", return_value="v1.9.6"), patch.object(installer, "run") as run, patch.object(installer.urllib.request, "urlopen", side_effect=RuntimeError("stop before model download")):
                 with self.assertRaisesRegex(RuntimeError, "stop before model download"):
                     installer.prepare_whisper(base)
             cuda.assert_called_once_with(toolkit=True)
             self.assertTrue(any("-DGGML_CUDA=ON" in call.args[0] for call in run.call_args_list))
+            configure = next(call.args[0] for call in run.call_args_list if "-DGGML_CUDA=ON" in call.args[0])
+            self.assertIn("-DCUDAToolkit_ROOT=/fixture/cuda", configure)
+            self.assertIn("-DCMAKE_CUDA_COMPILER=/fixture/cuda/bin/nvcc", configure)
             self.assertEqual((base / "whisper-cpp/bin/whisper-server").read_bytes(), b"synthetic binary")
 
     def test_all_preflight_failure_stops_before_preparing_either_component(self):
@@ -192,7 +239,7 @@ class InstallerTest(unittest.TestCase):
             if name in ("git", "nvidia-smi", "cc", "c++"):
                 return f"/usr/bin/{name}"
             return None
-        with tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.shutil, "which", side_effect=which), patch.object(installer, "run") as run:
+        with patch.dict(installer.os.environ, {}, clear=True), patch.object(installer, "CUDA_DEFAULT_ROOTS", ()), tempfile.TemporaryDirectory() as directory, patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.shutil, "which", side_effect=which), patch.object(installer, "run") as run:
             with self.assertRaisesRegex(ValueError, "CUDA Toolkit"):
                 installer.preflight(("libra", "whisper"), Path(directory))
         self.assertEqual(run.call_count, 2, "only the NVIDIA driver checks ran")

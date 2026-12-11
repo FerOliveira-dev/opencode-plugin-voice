@@ -26,7 +26,7 @@ To install only the local language runtimes without downloading models:
 curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh -s -- --bootstrap-only
 ```
 
-You can run the full command again to resume setup; verified files are reused. The Settings → Voice page only reports whether the required files are present.
+You can run the full command again to resume setup; it asks OpenCode to update the plugin first so repairs use the latest installer, while verified model files are reused. If the update fails, setup stops instead of executing a stale cached installer. The Settings → Voice page only reports whether the required files are present.
 
 Libra creates an isolated Python environment and downloads about 1 GB of model files. Whisper downloads the `large-v3-turbo-q5_0` model (about 547 MiB) and compiles the local `whisper.cpp` server. On Ubuntu, Libra also installs PyTorch with CUDA, which may require several additional GB. Setup can take a while; completed files are reused and partial downloads can be resumed.
 
@@ -39,6 +39,7 @@ The bootstrap script comes from `raw.githubusercontent.com`; OpenCode obtains th
 ### Ubuntu notes
 
 - Setup checks the NVIDIA driver with `nvidia-smi`; Whisper CUDA also needs `nvcc`.
+- Whisper's preflight requires a complete Toolkit: an executable compiler, headers and `libcudart.so`. Setup checks the Toolkit containing `nvcc` on `PATH`, then conventional `/usr/local/cuda` and `/opt/cuda` locations. For a custom installation, export `CUDAToolkit_ROOT` to the Toolkit root before running setup; `CUDA_HOME` and `CUDA_PATH` are also accepted. An explicitly configured but incomplete root raises an error instead of silently choosing another installation.
 - PyTorch's CUDA package in the Python environment does not replace the CUDA Toolkit required to compile Whisper.
 - Keep CUDA Toolkit directories on `PATH` when launching OpenCode.
 - Compilation and inference depend on the local GPU and drivers; Linux/CUDA support is experimental and still needs validation on real hardware.
