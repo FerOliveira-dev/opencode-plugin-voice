@@ -4,7 +4,7 @@ import { listModels as fetchModels, listVoices as fetchVoices, speak as speakRpc
 import { fromBase64 } from "./recorder"
 import { MicLevelTest } from "./mic-test"
 import { loadSettings, readSettings, saveSettings } from "./settings-store"
-import type { SttProvider, VoiceSettings } from "../settings"
+import { LIBRA_VOICES, LIBRA_LANGUAGES, type SttProvider, type VoiceSettings, type TtsEngine, type LibraStyle } from "../settings"
 
 interface ModelInfo {
   id: string
@@ -20,6 +20,7 @@ interface VoiceInfo {
 }
 
 const providerOptions = [
+  { value: "whisper", label: "Whisper local (gerenciado pelo plugin)" },
   { value: "openrouter", label: "OpenRouter" },
   { value: "groq", label: "Groq" },
   { value: "local", label: "Local server" },
@@ -45,25 +46,22 @@ const temperatureOptions = [
   { value: "1", label: "1" },
 ]
 
-const rateOptions = [
-  { value: "0.5", label: "0.5× (slow)" },
-  { value: "0.75", label: "0.75×" },
-  { value: "1", label: "1× (normal)" },
-  { value: "1.25", label: "1.25×" },
-  { value: "1.5", label: "1.5×" },
-  { value: "2", label: "2× (fast)" },
-]
+const engineOptions = [{ value: "libra", label: "Libra TTS (local, offline)" }]
 
-const engineOptions = [
-  { value: "system", label: "System voice (instant, offline)" },
-  { value: "edge", label: "Edge neural (natural, online)" },
-  { value: "kitsune", label: "Kitsune — Nyra/Hana (local ONNX)" },
-  { value: "openai", label: "OpenAI-compatible (VoiceBox)" },
-]
-
-const kitsuneVoiceOptions = [
-  { value: "nyra", label: "Nyra" },
-  { value: "hana", label: "Hana" },
+const libraStyleOptions = [
+  { value: "", label: "Natural (sem modo)" },
+  { value: "cheerful", label: "Alegre" },
+  { value: "documentary", label: "Documentário" },
+  { value: "warm", label: "Acolhedora" },
+  { value: "excited", label: "Animada" },
+  { value: "calm", label: "Calma" },
+  { value: "serious", label: "Séria" },
+  { value: "tender", label: "Carinhosa" },
+  { value: "dramatic", label: "Dramática" },
+  { value: "wry", label: "Irônica" },
+  { value: "sad", label: "Triste" },
+  { value: "frightened", label: "Assustada" },
+  { value: "whispering", label: "Sussurrada" },
 ]
 
 export function VoiceSettingsPage() {
@@ -121,11 +119,11 @@ export function VoiceSettingsPage() {
     }
   }
 
-  let lastProvider: string | null = null
+  let lastSelection: string | null = null
   createEffect(() => {
-    const provider = readSettings().stt.provider
-    if (provider !== lastProvider) {
-      lastProvider = provider
+    const selection = `${readSettings().stt.provider}|${readSettings().tts.engine}`
+    if (selection !== lastSelection) {
+      lastSelection = selection
       void refresh()
     }
   })
@@ -180,29 +178,13 @@ export function VoiceSettingsPage() {
   async function playSample(): Promise<void> {
     if (playingSample()) return
     setPlayingSample(true)
-    const sample = "Olá! A leitura em voz alta está funcionando."
-    if (t().engine === "system") {
-      try {
-        window.speechSynthesis.cancel()
-        const utter = new SpeechSynthesisUtterance(sample)
-        utter.lang = "pt-BR"
-        utter.rate = Math.min(2, Math.max(0.5, t().rate))
-        window.speechSynthesis.speak(utter)
-      } catch (error) {
-        ctx.toast.show({
-          title: `TTS error: ${error instanceof Error ? error.message : String(error)}`,
-          variant: "error",
-        })
-      } finally {
-        setPlayingSample(false)
-      }
-      return
-    }
+    const sample = t().libraSampleText
     try {
       const result = await speakRpc(ctx, sample)
       const bytes = fromBase64(result.audioBase64)
       const url = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || "audio/mpeg" }))
       const audio = new Audio(url)
+      audio.volume = t().volume / 100
       audio.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true })
       await audio.play()
     } catch (error) {
@@ -217,6 +199,11 @@ export function VoiceSettingsPage() {
 
   return (
     <ui.SettingsLayout title={ctx.t("settings.title")} description={ctx.t("settings.description")}>
+      <ui.SettingsSection title="Plugin de voz">
+        <ui.SettingsRow title="Ativar plugin de voz" description="Inicia os modelos locais selecionados com o OpenCode e os mantém em memória. Ao desativar, o ditado e a leitura são desligados e a memória é liberada.">
+          <ui.Switch checked={readSettings().enabled} onChange={(enabled) => void saveSettings(ctx, { ...readSettings(), enabled })} label="Ativar plugin de voz" hideLabel />
+        </ui.SettingsRow>
+      </ui.SettingsSection>
       <ui.SettingsSection title="Speech to Text (dictation)">
         <ui.SettingsRow title="Provider" description="Where audio is transcribed.">
           <div class="nakamura-voice-control">
@@ -228,7 +215,7 @@ export function VoiceSettingsPage() {
             />
           </div>
         </ui.SettingsRow>
-        <ui.SettingsRow title="Model" description="Exact model id, or pick from the list.">
+        <Show when={s().provider === "whisper"} fallback={<ui.SettingsRow title="Model" description="Exact model id, or pick from the list.">
           <div class="nakamura-voice-stack">
             <ui.TextInput value={modelValue()} onInput={setModel} label="STT model" />
             <ui.Select
@@ -239,7 +226,9 @@ export function VoiceSettingsPage() {
               disabled={loading()}
             />
           </div>
-        </ui.SettingsRow>
+        </ui.SettingsRow>}>
+          <ui.SettingsRow title="Whisper Large V3 Turbo Q5" description="O plugin carrega o modelo ao iniciar e o mantém em memória entre transcrições." />
+        </Show>
         <ui.SettingsRow title="Language" description="ISO 639-1 code, or auto-detect.">
           <div class="nakamura-voice-control">
             <ui.Select
@@ -336,70 +325,54 @@ export function VoiceSettingsPage() {
       <ui.SettingsSection title="Text to Speech">
         <ui.SettingsRow
           title="Engine"
-          description="System uses the installed Windows voice: instant, offline and continuous. Edge is more natural but slower to prepare."
+          description="Selecione Kokoro para escolher uma voz local em português brasileiro na lista abaixo."
         >
           <ui.Select
             options={engineOptions}
-            value={t().engine}
-            onChange={(value) => patchTts({ engine: value as "system" | "edge" | "kitsune" })}
+            value={false ? "kokoro" : t().engine}
+            onChange={() => {}}
             label="TTS engine"
           />
         </ui.SettingsRow>
-        <Show when={t().engine === "edge"}>
-          <ui.SettingsRow title="Voice" description="Free Edge neural voice.">
-            <div class="nakamura-voice-control">
-              <ui.Select options={voiceOptions()} value={t().voice} onChange={(value) => patchTts({ voice: value })} label="Voice" disabled={loading()} />
-            </div>
+        <Show when={t().engine === "libra"}>
+          <ui.SettingsRow title="Voz" description="Oito presets do Libra. Um único modelo residente, com síntese offline e streaming.">
+            <ui.Select options={LIBRA_VOICES.map((voice) => ({ value: voice, label: voice[0].toUpperCase() + voice.slice(1) }))} value={t().voice} onChange={(value) => patchTts({ voice: value })} label="Voz Libra TTS" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Modo da voz" description="Estilo próprio do Libra, sem filtros no áudio. Alegre mantém o ajuste aprovado para a Nina.">
+            <ui.Select options={libraStyleOptions} value={t().libraStyle} onChange={(value) => patchTts({ libraStyle: value as LibraStyle, ...(value ? {} : { libraPace: "" }) })} label="Modo Libra TTS" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Idioma" description="Português mantém a normalização PT-BR. Auto usa a detecção do Libra; texto latino é tratado como inglês.">
+            <ui.Select options={LIBRA_LANGUAGES.map((value) => ({ value, label: value === "pt" ? "Português (pt)" : value === "auto" ? "Automático" : value }))} value={t().libraLanguage} onChange={(value) => patchTts({ libraLanguage: value })} label="Idioma Libra" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Ritmo do Libra" description="Slow ou fast exigem um estilo. Não é alteração de velocidade do player.">
+            <ui.Select options={[{ value: "", label: "Original" }, { value: "slow", label: "Lento (slow)" }, { value: "fast", label: "Rápido (fast)" }]} value={t().libraPace} onChange={(value) => patchTts({ libraPace: value as "" | "slow" | "fast" })} disabled={!t().libraStyle} label="Ritmo Libra" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Seed" description="Inteiro de 0 a 2147483647. Mesma seed, texto e parâmetros reproduzem a geração.">
+            <ui.TextInput value={String(t().libraSeed)} onInput={(value) => { if (/^\d+$/.test(value) && Number(value) <= 2147483647) patchTts({ libraSeed: Number(value) }) }} label="Seed Libra" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Temperatura" description="De 0,05 a 2,0. Padrão do modelo: 0,5.">
+            <ui.Select options={withCurrent(Array.from({ length: 40 }, (_, index) => { const value = String((index + 1) / 20); return { value, label: value } }), String(t().libraTemperature))} value={String(t().libraTemperature)} onChange={(value) => patchTts({ libraTemperature: Number(value) })} label="Temperatura Libra" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Intervalo entre frases" description="Silêncio em segundos entre enunciados, de 0 a 10. Padrão: 0,3.">
+            <ui.Select options={withCurrent(Array.from({ length: 101 }, (_, index) => { const value = String(index / 10); return { value, label: `${value} s` } }), String(t().libraGap))} value={String(t().libraGap)} onChange={(value) => patchTts({ libraGap: Number(value) })} label="Gap Libra" />
+          </ui.SettingsRow>
+          <ui.SettingsRow title="Texto para testar" description="Até 2000 caracteres neste campo. A leitura automática continua usando o texto da resposta completa.">
+            <ui.TextInput value={t().libraSampleText} onInput={(value) => patchTts({ libraSampleText: value.slice(0, 2000) })} label="Texto de teste Libra" />
           </ui.SettingsRow>
         </Show>
-        <Show when={t().engine === "kitsune"}>
-          <ui.SettingsRow title="Voice" description="Nyra or Hana, from your trained Kitsune checkpoint.">
-            <div class="nakamura-voice-control">
-              <ui.Select
-                options={kitsuneVoiceOptions}
-                value={t().kitsuneVoice}
-                onChange={(value) => patchTts({ kitsuneVoice: value as "nyra" | "hana" })}
-                label="Kitsune voice"
-              />
-            </div>
-          </ui.SettingsRow>
-          <ui.SettingsRow title="Local server" description="URL of the local ONNX server (starts automatically when needed).">
-            <div class="nakamura-voice-stack">
-              <ui.TextInput value={t().kitsuneUrl} onInput={(value) => patchTts({ kitsuneUrl: value })} label="Kitsune server URL" />
-              <ui.TextInput value={t().kitsuneScript} onInput={(value) => patchTts({ kitsuneScript: value })} label="Server script path" />
-            </div>
-          </ui.SettingsRow>
-        </Show>
-        <Show when={t().engine === "openai"}>
-          <ui.SettingsRow title="Gateway URL" description="VoiceBox or any OpenAI-compatible /v1/audio/speech server.">
-            <div class="nakamura-voice-control">
-              <ui.TextInput value={t().apiUrl} onInput={(value) => patchTts({ apiUrl: value })} label="Gateway URL" />
-            </div>
-          </ui.SettingsRow>
-          <ui.SettingsRow title="Model / voice" description="Engine id (kitsune, lfm3, supertonic) and the voice id.">
-            <div class="nakamura-voice-stack">
-              <ui.TextInput value={t().apiModel} onInput={(value) => patchTts({ apiModel: value })} label="Engine id" />
-              <ui.TextInput value={t().apiVoice} onInput={(value) => patchTts({ apiVoice: value })} label="Voice id" />
-            </div>
-          </ui.SettingsRow>
-          <ui.SettingsRow title="Instructions" description="Optional style/emotion hint sent to engines that support it.">
-            <div class="nakamura-voice-control">
-              <ui.TextInput value={t().apiInstructions} onInput={(value) => patchTts({ apiInstructions: value })} label="Instructions" />
-            </div>
-          </ui.SettingsRow>
-        </Show>
-        <ui.SettingsRow title="Speech rate">
-          <div class="nakamura-voice-control">
-            <ui.Select
-              options={rateOptions}
-              value={String(t().rate)}
-              onChange={(value) => patchTts({ rate: Number(value) })}
-              label="Speech rate"
-            />
-          </div>
+        <ui.SettingsRow title="Volume" description="Somente o plugin: 0% silencia e 100% mantém o áudio original, sem amplificação. Não altera o volume do computador.">
+          <ui.Select options={withCurrent(Array.from({ length: 21 }, (_, index) => ({ value: String(index * 5), label: `${index * 5}%` })), String(t().volume))} value={String(t().volume)} onChange={(value) => patchTts({ volume: Number(value) })} label="Volume do plugin" />
         </ui.SettingsRow>
-        <ui.SettingsRow title="Auto read-aloud" description="Read each assistant reply aloud when it finishes.">
+        <ui.SettingsRow title="Auto read-aloud" description="Lê mensagens intermediárias e finais das abas abertas, em uma fila única. Trocar de aba não interrompe a leitura.">
           <ui.Switch checked={t().autoSpeak} onChange={(value) => patchTts({ autoSpeak: value })} label="Auto read-aloud" hideLabel />
+        </ui.SettingsRow>
+        <ui.SettingsRow title="Atalho da leitura automática" description="Ctrl é a tecla Control. Mod é Command no Mac e Ctrl no Windows/Linux. Uma personalização em Settings → Shortcuts tem prioridade sobre esta escolha.">
+          <ui.Select options={withCurrent([
+            { value: "ctrl+shift+a", label: "Ctrl + Shift + A (padrão)" },
+            { value: "ctrl+shift+v", label: "Ctrl + Shift + V" },
+            { value: "mod+alt+a", label: "Command/Ctrl + Alt + A" },
+            { value: "none", label: "Sem atalho" },
+          ], t().autoSpeakShortcut)} value={t().autoSpeakShortcut} onChange={(value) => patchTts({ autoSpeakShortcut: value })} label="Atalho da leitura automática" />
         </ui.SettingsRow>
         <ui.SettingsRow title="Test" description="Listen to a short sample in the current voice.">
           <ui.Button onClick={() => void playSample()} busy={playingSample()}>

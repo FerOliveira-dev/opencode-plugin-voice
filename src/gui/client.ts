@@ -35,8 +35,8 @@ export function listModels(ctx: Context, provider: string): Promise<{ models: Mo
   return ctx.client.rpc(Voice).listModels({ provider }) as Promise<{ models: ModelEntry[] }>
 }
 
-export function transcribe(ctx: Context, audioBase64: string, format: string): Promise<{ text: string }> {
-  return ctx.client.rpc(Voice).transcribe({ audioBase64, format }) as Promise<{ text: string }>
+export function transcribe(ctx: Context, audioBase64: string, format: string, signal?: AbortSignal): Promise<{ text: string }> {
+  return ctx.client.rpc(Voice).transcribe({ audioBase64, format }, signal ? { signal } : undefined) as Promise<{ text: string }>
 }
 
 export function speak(
@@ -75,4 +75,8 @@ export function debugLog(ctx: Context, message: string): Promise<unknown> {
 
 export function lastAssistantText(ctx: Context, sessionID: string): Promise<{ messageID: string; text: string }> {
   return ctx.client.rpc(Voice).lastAssistantText({ sessionID }) as Promise<{ messageID: string; text: string }>
+}
+
+export function assistantText(ctx: Context, sessionID: string, partID: string): Promise<{ messageID: string; text: string }> {
+  return ctx.client.rpc(Voice).assistantText({ sessionID, partID }) as Promise<{ messageID: string; text: string }>
 }

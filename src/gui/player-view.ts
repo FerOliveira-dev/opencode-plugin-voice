@@ -61,6 +61,7 @@ export function installPlayerView(ctx: Context): () => void {
   const position = (): void => {
     const anchor = document.querySelector('[data-slot="composer-actions"]') as HTMLElement | null
     if (!anchor) {
+      root.style.width = `${Math.max(0, Math.min(760, window.innerWidth - 16))}px`
       root.style.left = "50%"
       root.style.transform = "translateX(-50%)"
       root.style.top = "auto"
@@ -68,8 +69,9 @@ export function installPlayerView(ctx: Context): () => void {
       return
     }
     const rect = anchor.getBoundingClientRect()
-    const width = Math.max(280, Math.min(760, rect.width))
-    root.style.left = `${Math.round(Math.max(8, rect.left + (rect.width - width) / 2))}px`
+    const width = Math.max(0, Math.min(window.innerWidth - 16, Math.max(280, Math.min(760, rect.width))))
+    const left = Math.min(window.innerWidth - width - 8, Math.max(8, rect.left + (rect.width - width) / 2))
+    root.style.left = `${Math.round(Math.max(0, left))}px`
     root.style.top = `${Math.round(Math.max(8, rect.top - 68))}px`
     root.style.width = `${width}px`
     root.style.bottom = "auto"

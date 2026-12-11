@@ -13,6 +13,7 @@ const empty = {
 const settings = {
   type: "object",
   properties: {
+    enabled: { type: "boolean" },
     stt: {
       type: "object",
       properties: {
@@ -38,14 +39,16 @@ const settings = {
         engine: { type: "string" },
         voice: { type: "string" },
         rate: { type: "number" },
+        volume: { type: "number" },
         autoSpeak: { type: "boolean" },
-        kitsuneUrl: { type: "string" },
-        kitsuneVoice: { type: "string" },
-        kitsuneScript: { type: "string" },
-        apiUrl: { type: "string" },
-        apiModel: { type: "string" },
-        apiVoice: { type: "string" },
-        apiInstructions: { type: "string" },
+        autoSpeakShortcut: { type: "string" },
+        libraStyle: { type: "string" },
+        libraLanguage: { type: "string" },
+        libraPace: { type: "string" },
+        libraSeed: { type: "number" },
+        libraTemperature: { type: "number" },
+        libraGap: { type: "number" },
+        libraSampleText: { type: "string" },
       },
       additionalProperties: false,
     },
@@ -68,6 +71,23 @@ const stringArray = (items: object) => ({
 export const Voice = Rpc.define({
   id: "nakamura-voice.rpc",
   methods: {
+    assistantText: {
+      errors: {
+        not_found: {
+          type: "object", properties: { partID: { type: "string" } },
+          required: ["partID"], additionalProperties: false,
+        },
+      },
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" }, partID: { type: "string" } },
+        required: ["sessionID", "partID"], additionalProperties: false,
+      },
+      output: {
+        type: "object", properties: { messageID: { type: "string" }, text: { type: "string" } },
+        required: ["messageID", "text"], additionalProperties: false,
+      },
+    },
     getSettings: {
       input: empty,
       output: settings,

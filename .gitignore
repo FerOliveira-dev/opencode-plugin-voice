@@ -1,4 +1,13 @@
 node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+.venv/
+*.wav
+*.safetensors
+*.onnx
 tests/out/
 *.log
 server.err

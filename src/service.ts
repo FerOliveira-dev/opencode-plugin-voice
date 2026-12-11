@@ -33,3 +33,13 @@ export function lastAssistantText(messages: readonly MessageLite[]): { messageID
   }
   return undefined
 }
+
+/** Matches the installed desktop timeline's `<message>:text:<ordinal>` part IDs. */
+export function selectedAssistantText(messages: readonly MessageLite[], partID: string): { messageID: string; text: string } | undefined {
+  const match = /^(.*):text:(\d+)$/.exec(partID)
+  if (!match) return undefined
+  const message = messages.find((entry) => entry.id === match[1] && entry.type === "assistant")
+  const content = message?.content?.filter((part) => part.type === "text")[Number(match[2])]
+  if (!message || !content?.text?.trim()) return undefined
+  return { messageID: message.id, text: content.text }
+}

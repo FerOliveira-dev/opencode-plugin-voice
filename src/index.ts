@@ -3,10 +3,12 @@ import { createServer } from "node:http"
 import { randomUUID } from "node:crypto"
 import { appendFileSync } from "node:fs"
 import { Voice } from "./rpc"
-import { loadSettings, saveSettings, lastAssistantText } from "./service"
+import { loadSettings, saveSettings, lastAssistantText, selectedAssistantText } from "./service"
 import { transcribeAudio, listOpenRouterModels, listLocalModels, GROQ_MODELS } from "./stt"
-import { listVoices, synthesize, splitForSpeech, streamSpeech, ttsMimeType } from "./tts"
-import { normalizeSettings, maskKey, isMaskedKey, type TtsSettings, type VoiceSettings } from "./settings"
+import { synthesize, splitForSpeech, streamSpeech, ttsMimeType } from "./tts"
+import { LIBRA_VOICES, normalizeSettings, maskKey, isMaskedKey, type TtsSettings, type VoiceSettings } from "./settings"
+import { retainPocket, releasePocket, stopPocket, warmLibra } from "./pocket"
+import { stopWhisper, transcribeWhisper, warmWhisper } from "./whisper"
 
 // Server part: storage-backed settings, the RPC implementations, and the
 // session lookup used by the GUI to read a reply aloud. All audio work
@@ -45,6 +47,13 @@ function cacheSet(key: string, audio: Buffer): void {
 export default Plugin.define({
   id: "nakamura-voice",
   async setup(ctx) {
+    const pocketOwner = Symbol("voice-location")
+    retainPocket(pocketOwner)
+    function warmLocalModels(settings: VoiceSettings): void {
+      if (!settings.enabled) return
+      if (settings.tts.engine === "libra") void warmLibra(pocketOwner).catch((error) => console.warn("[nakamura-voice] Libra:", error.message))
+      if (settings.stt.provider === "whisper") void warmWhisper().catch((error) => console.warn("[nakamura-voice] Whisper:", error.message))
+    }
     const option = (name: string): string => {
       const value = ctx.options[name]
       return typeof value === "string" ? value : ""
@@ -74,14 +83,15 @@ export default Plugin.define({
       }
     }
 
-    // The GUI plays ONE continuous MP3 streamed from a single Edge TTS
-    // request. A tiny loopback HTTP server serves that stream so the browser
-    // can start playing as soon as the first bytes arrive, without seams.
+    // The GUI receives one continuous audio through an authenticated loopback URL.
+    // Local models return a complete WAV; Pocket retains its worker briefly for reuse.
     interface SpeechStream {
       text: string
       settings: TtsSettings
       abort: AbortController
       started: boolean
+      finished: Promise<void>
+      finish: () => void
       timer: ReturnType<typeof setTimeout>
     }
     const streams = new Map<string, SpeechStream>()
@@ -112,12 +122,12 @@ export default Plugin.define({
           entry.started = true
           clearTimeout(entry.timer)
           response.writeHead(200, {
-            "Content-Type": "audio/mpeg",
+            "Content-Type": entry.settings.engine === "libra" ? "application/x-libra-pcm" : ttsMimeType(entry.settings),
             "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
           })
           let closed = false
-          request.on("close", () => {
+          response.on("close", () => {
             closed = true
             entry.abort.abort()
           })
@@ -135,6 +145,7 @@ export default Plugin.define({
             if (!closed) response.destroy()
           } finally {
             streams.delete(id)
+            entry.finish()
           }
         } catch {
           try {
@@ -158,6 +169,13 @@ export default Plugin.define({
     }
 
     await ctx.rpc.register(Voice, {
+      assistantText: async (input, call) => {
+        const { sessionID, partID } = input as { sessionID: string; partID: string }
+        const messages = await ctx.session.context({ sessionID })
+        const found = selectedAssistantText(messages, partID)
+        if (!found) return call.error("not_found", "Esta resposta não está disponível para leitura.", { partID })
+        return found
+      },
       getSettings: async () => forGui(await loadSettings(ctx)),
 
       setSettings: async (input) => {
@@ -171,17 +189,36 @@ export default Plugin.define({
         const groqApiKey = isMaskedKey(incoming.stt.groqApiKey)
           ? current.stt.groqApiKey
           : incoming.stt.groqApiKey
-        await saveSettings(ctx, {
+        const next = {
           ...incoming,
           stt: { ...incoming.stt, openrouterApiKey, groqApiKey },
-        })
+        }
+        await saveSettings(ctx, next)
+        if (current.stt.provider === "whisper" && next.stt.provider !== "whisper") void stopWhisper()
+        if (!next.enabled) {
+          for (const entry of streams.values()) {
+            clearTimeout(entry.timer)
+            entry.abort.abort()
+            if (!entry.started) entry.finish()
+          }
+          streams.clear()
+        }
+        await Promise.all([
+          !next.enabled ? stopWhisper() : undefined,
+          !next.enabled ? stopPocket() : undefined,
+        ])
+        warmLocalModels(await loadSettings(ctx))
         return {}
       },
 
-      listVoices: async () => ({ voices: await listVoices() }),
+      listVoices: async () => {
+        const settings = await loadSettings(ctx)
+        if (settings.tts.engine === "libra") return { voices: LIBRA_VOICES.map((voice) => ({ shortName: voice, name: `${voice} · Libra TTS local`, gender: ["nina", "sofia", "aliya", "maya"].includes(voice) ? "Female" : "Male", locale: settings.tts.libraLanguage })) }
+      },
 
       listModels: async (input) => {
         const provider = (input as { provider?: string }).provider ?? "openrouter"
+        if (provider === "whisper") return { models: [{ id: "whisper-large-v3-turbo-q5_0", name: "Whisper Large V3 Turbo Q5 local" }] }
         if (provider === "groq") return { models: GROQ_MODELS }
         if (provider === "local") {
           const settings = await loadSettings(ctx)
@@ -191,14 +228,18 @@ export default Plugin.define({
       },
 
       transcribe: async (input, call) => {
+        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { audioBase64 } = input as { audioBase64: string }
         const settings = await loadSettings(ctx)
         try {
+          if (settings.stt.provider === "whisper") {
+            return { text: await transcribeWhisper(Buffer.from(audioBase64, "base64"), settings.stt, call.signal) }
+          }
           const key =
             settings.stt.provider === "local"
               ? ""
               : await effectiveKey(settings, settings.stt.provider)
-          const text = await transcribeAudio(Buffer.from(audioBase64, "base64"), settings.stt, key)
+          const text = await transcribeAudio(Buffer.from(audioBase64, "base64"), settings.stt, key, call.signal)
           return { text }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
@@ -207,6 +248,7 @@ export default Plugin.define({
       },
 
       speak: async (input, call) => {
+        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { text } = input as { text: string }
         const settings = await loadSettings(ctx)
         try {
@@ -223,6 +265,7 @@ export default Plugin.define({
       },
 
       speakPlan: async (input, call) => {
+        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { text } = input as { text: string }
         try {
           const chunks = splitForSpeech(text)
@@ -235,9 +278,10 @@ export default Plugin.define({
       },
 
       speakChunk: async (input, call) => {
+        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { text } = input as { text: string }
         const settings = await loadSettings(ctx)
-        const key = `${settings.tts.engine}|${settings.tts.voice}|${settings.tts.kitsuneVoice}|${settings.tts.rate}|${text}`
+        const key = `${JSON.stringify(settings.tts)}|${text}`
         const cached = cacheGet(key)
         const mimeType = ttsMimeType(settings.tts)
         if (cached) return { audioBase64: cached.toString("base64"), mimeType }
@@ -252,6 +296,7 @@ export default Plugin.define({
       },
 
       speakPrepare: async (input, call) => {
+        if (!(await loadSettings(ctx)).enabled) return call.error("provider_error", "O plugin de voz está desativado.", { message: "O plugin de voz está desativado." })
         const { text } = input as { text: string }
         if (!port) {
           const message = "The local audio stream server could not start; falling back to a buffered file"
@@ -259,14 +304,19 @@ export default Plugin.define({
         }
         const settings = await loadSettings(ctx)
         const id = randomUUID()
+        let finish!: () => void
+        const finished = new Promise<void>((resolve) => { finish = resolve })
         const entry: SpeechStream = {
           text,
           settings: settings.tts,
           abort: new AbortController(),
           started: false,
+          finished,
+          finish,
           timer: setTimeout(() => {
             streams.delete(id)
             entry.abort.abort()
+            entry.finish()
           }, 60_000),
         }
         streams.set(id, entry)
@@ -280,6 +330,9 @@ export default Plugin.define({
           clearTimeout(entry.timer)
           entry.abort.abort()
           streams.delete(id)
+          if (!entry.started) entry.finish()
+          // A queued successor must not race a model process that is still exiting.
+          await entry.finished
         }
         return {}
       },
@@ -311,11 +364,15 @@ export default Plugin.define({
       },
     })
 
+    warmLocalModels(await loadSettings(ctx))
     return () => {
+      void stopWhisper()
+      void releasePocket(pocketOwner)
       server.close()
       for (const entry of streams.values()) {
         clearTimeout(entry.timer)
         entry.abort.abort()
+        if (!entry.started) entry.finish()
       }
       streams.clear()
     }

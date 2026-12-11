@@ -31,7 +31,7 @@ async function readBody(response: Response): Promise<string> {
   }
 }
 
-export async function transcribeAudio(audio: Buffer, stt: SttSettings, apiKey: string): Promise<string> {
+export async function transcribeAudio(audio: Buffer, stt: SttSettings, apiKey: string, signal?: AbortSignal): Promise<string> {
   if (!apiKey && stt.provider !== "local") {
     const env = stt.provider === "openrouter" ? "OPENROUTER_API_KEY" : "GROQ_API_KEY"
     throw new SttError(
@@ -40,13 +40,15 @@ export async function transcribeAudio(audio: Buffer, stt: SttSettings, apiKey: s
   }
 
   switch (stt.provider) {
+    case "whisper":
+      throw new SttError("O Whisper gerenciado usa o processo local do plugin.")
     case "openrouter":
-      return transcribeOpenRouter(audio, stt, apiKey)
+      return transcribeOpenRouter(audio, stt, apiKey, signal)
     case "groq":
-      return transcribeMultipart(audio, stt, GROQ_URL, apiKey)
+      return transcribeMultipart(audio, stt, GROQ_URL, apiKey, signal)
     case "local": {
       const base = stt.localBaseUrl.trim().replace(/\/+$/, "") || "http://localhost:8000"
-      return transcribeMultipart(audio, stt, `${base}/v1/audio/transcriptions`, stt.localApiKey)
+      return transcribeMultipart(audio, stt, `${base}/v1/audio/transcriptions`, stt.localApiKey, signal)
     }
   }
 }
@@ -56,7 +58,7 @@ export async function transcribeAudio(audio: Buffer, stt: SttSettings, apiKey: s
 // same body, `input_audio: { data, format }`, response `{ text }`. The `prompt`
 // hint only reaches Whisper models and has to ride in
 // `provider.options.groq.prompt` (the multipart `prompt` field is ignored).
-async function transcribeOpenRouter(audio: Buffer, stt: SttSettings, apiKey: string): Promise<string> {
+async function transcribeOpenRouter(audio: Buffer, stt: SttSettings, apiKey: string, signal?: AbortSignal): Promise<string> {
   const body: Record<string, unknown> = {
     model: stt.openrouterModel,
     input_audio: { data: audio.toString("base64"), format: "wav" },
@@ -75,6 +77,7 @@ async function transcribeOpenRouter(audio: Buffer, stt: SttSettings, apiKey: str
       "X-Title": "opencode-plugin-voice",
     },
     body: JSON.stringify(body),
+    signal,
   })
   if (!response.ok) throw toError(response.status, await readBody(response))
   const json = (await response.json()) as { text?: string }
@@ -82,7 +85,7 @@ async function transcribeOpenRouter(audio: Buffer, stt: SttSettings, apiKey: str
 }
 
 // One OpenAI-compatible form is enough for Groq and every local server.
-async function transcribeMultipart(audio: Buffer, stt: SttSettings, url: string, apiKey: string): Promise<string> {
+async function transcribeMultipart(audio: Buffer, stt: SttSettings, url: string, apiKey: string, signal?: AbortSignal): Promise<string> {
   const form = new FormData()
   form.append("file", new Blob([new Uint8Array(audio)], { type: "audio/wav" }), "audio.wav")
   form.append("model", stt.provider === "groq" ? stt.groqModel : stt.localModel)
@@ -95,7 +98,7 @@ async function transcribeMultipart(audio: Buffer, stt: SttSettings, url: string,
   const headers: Record<string, string> = {}
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
-  const response = await fetch(url, { method: "POST", headers, body: form })
+  const response = await fetch(url, { method: "POST", headers, body: form, signal })
   if (!response.ok) throw toError(response.status, await readBody(response))
   const json = (await response.json()) as { text?: string }
   return (json.text ?? "").trim()

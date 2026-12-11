@@ -1,17 +1,18 @@
 {
   "name": "opencode-plugin-voice",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "private": true,
   "type": "module",
-  "description": "Dictation (STT) and read-aloud (TTS) for OpenCode — zero-config Edge voices, optional local Kitsune-TTS.",
+  "description": "Local dictation and streaming read-aloud for OpenCode, with Libra TTS, PT-BR normalization and playback controls.",
   "license": "MIT",
   "author": "NakamuraIA",
-  "homepage": "https://github.com/NakamuraIA/opencode-plugin-voice#readme",
+  "homepage": "https://github.com/FerOliveira-dev/opencode-plugin-voice",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NakamuraIA/opencode-plugin-voice.git"
+    "url": "git+https://github.com/FerOliveira-dev/opencode-plugin-voice.git"
   },
   "bugs": {
-    "url": "https://github.com/NakamuraIA/opencode-plugin-voice/issues"
+    "url": "https://github.com/FerOliveira-dev/opencode-plugin-voice/issues"
   },
   "keywords": [
     "opencode",
@@ -38,15 +39,18 @@
     "tools"
   ],
   "scripts": {
+    "test:reliability": "node --test tests/reliability.test.mjs",
+    "test:pocket": "node --test tests/pocket.test.mjs",
+    "test:auto-read": "node --test tests/auto-read.test.mjs",
+    "test:speech-queue": "node --test tests/speech-queue.test.mjs",
     "build": "vite build",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types tests/split-smoke.mjs",
+    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@opencode/plugin": "2.2.6",
-    "msedge-tts": "^2.1.1"
+    "@opencode/plugin": "2.2.6"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,0 +1,123 @@
+import argparse
+import contextlib
+import io
+import json
+import sys
+import time
+import wave
+import math
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from speech_text import normalize_speech
+
+
+def prepare_text(chunks):
+    text = " ".join(chunk for chunk in chunks if any(c.isalnum() for c in chunk))
+    return normalize_speech(text)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--engine", choices=["libra"], required=True)
+    args = parser.parse_args()
+    sys.path.insert(0, str(args.model.parent / "source"))
+    from libra_tts import LibraTTS
+    import mlx.core as mx
+
+    output = sys.stdout.buffer
+    with contextlib.redirect_stdout(sys.stderr):
+        model = LibraTTS(model=str(args.model), backend="mlx", batch_size=1)
+    if model.cfg.voices["nina"]["gender"] != "female":
+        raise ValueError("Preset Nina não encontrado")
+    with contextlib.redirect_stdout(sys.stderr):
+        model.synthesize("Olá.", voice="nina", lang="pt", seed=0)
+    print("VOICE_DIAGNOSTIC:" + json.dumps({"backend": model.backend_name, "device": str(mx.default_device()), "metal_available": mx.metal.is_available()}), file=sys.stderr, flush=True)
+    timings = {}
+
+    def measured(name, operation):
+        def run(*arguments, **keywords):
+            started = time.perf_counter()
+            result = operation(*arguments, **keywords)
+            timings[name] = timings.get(name, 0) + time.perf_counter() - started
+            return result
+        return run
+
+    model.backend.generate = measured("generate_seconds", model.backend.generate)
+    model.backend.decode = measured("decode_seconds", model.backend.decode)
+    for line in sys.stdin:
+        request = json.loads(line)
+        chunks = request["chunks"]
+        voice = request.get("voice") or "nina"
+        if voice not in model.cfg.voices:
+            raise ValueError("Voz Libra inválida")
+        style = request.get("style") or None
+        if style is not None and style not in model.styles:
+            raise ValueError("Modo de voz inválido")
+        lang = request.get("lang", "pt")
+        if lang != "auto" and lang not in model.cfg.languages:
+            raise ValueError("Idioma Libra inválido")
+        pace = request.get("pace") or None
+        model.cfg.style_text(style, pace)
+        seed = request.get("seed", 0)
+        temperature = request.get("temperature", model.cfg.sampling.temperature)
+        gap = request.get("gap", 0.3)
+        if type(seed) is not int or not 0 <= seed <= 2147483647:
+            raise ValueError("Seed Libra inválido")
+        if type(temperature) not in (int, float) or not math.isfinite(temperature) or not 0.05 <= temperature <= 2:
+            raise ValueError("Temperatura Libra inválida")
+        if type(gap) not in (int, float) or not math.isfinite(gap) or not 0 <= gap <= 10:
+            raise ValueError("Intervalo Libra inválido")
+        sampling = replace(model.cfg.sampling, temperature=temperature)
+        text = prepare_text(chunks) if lang == "pt" else " ".join(chunks)
+        if not text and not request.get("warm"):
+            raise ValueError("Não há texto para ler")
+        timings.clear()
+        started = time.perf_counter()
+        if request.get("stream"):
+            from streaming import stream_audio
+            streamed_bytes = 0
+
+            def emit(audio):
+                nonlocal streamed_bytes
+                if not np.isfinite(audio).all():
+                    raise ValueError("Áudio inválido")
+                pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+                streamed_bytes += len(pcm)
+                if streamed_bytes > 128 * 1024 * 1024:
+                    raise ValueError("Stream acima do limite")
+                output.write(len(pcm).to_bytes(4, "little"))
+                output.write(pcm)
+                output.flush()
+
+            with contextlib.redirect_stdout(sys.stderr):
+                stream_audio(model, text, voice, style, emit, lang=lang, pace=pace, seed=seed, sampling=sampling, gap=gap)
+            output.write(b"\x00" * 4)
+            output.flush()
+            continue
+        with contextlib.redirect_stdout(sys.stderr):
+            audio = np.zeros(1) if request.get("warm") else np.asarray(model.synthesize(text, voice=voice, lang=lang, style=style, pace=pace, seed=seed, sampling=sampling, gap=gap)).reshape(-1)
+        if not request.get("warm"):
+            print("VOICE_DIAGNOSTIC:" + json.dumps({"characters": len(text), "device": str(mx.default_device()), "total_seconds": time.perf_counter() - started, "audio_seconds": audio.size / model.sample_rate, **timings}), file=sys.stderr, flush=True)
+        if not audio.size or not np.isfinite(audio).all() or audio.nbytes > 128 * 1024 * 1024:
+            raise ValueError("Áudio inválido ou acima do limite")
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as wav:
+            wav.setparams((1, 2, model.sample_rate, 0, "NONE", "not compressed"))
+            wav.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        data = buffer.getvalue()
+        output.write(len(data).to_bytes(4, "little"))
+        output.write(data)
+        output.flush()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        print("VOICE_ERROR: Não foi possível gerar áudio com Libra TTS.", file=sys.stderr)
+        sys.exit(1)

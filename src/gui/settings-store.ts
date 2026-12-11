@@ -18,6 +18,7 @@ export function hostContext(): Context {
 }
 
 const [settings, setSettingsSignal] = createSignal<VoiceSettings>({
+  ...DEFAULT_SETTINGS,
   stt: { ...DEFAULT_SETTINGS.stt },
   tts: { ...DEFAULT_SETTINGS.tts },
 })
@@ -41,6 +42,7 @@ export async function saveSettings(ctx: Context, next: VoiceSettings): Promise<v
   try {
     await saveRpcSettings(ctx, normalized)
   } catch (error) {
+    if (settings() === normalized) await loadSettings(ctx)
     ctx.toast.show({
       title: `Could not save voice settings: ${error instanceof Error ? error.message : String(error)}`,
       variant: "error",
