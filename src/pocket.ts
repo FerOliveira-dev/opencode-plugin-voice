@@ -266,7 +266,7 @@ export async function synthesizePocket(
     }
     signal?.addEventListener("abort", abort, { once: true })
     if (signal?.aborted) { abort(); return }
-    worker.child.stdin.write(JSON.stringify({ chunks, ...(options.engine === "libra" ? { voice: options.voice || "nina", style: options.style || "", lang: options.lang ?? "pt", pace: options.pace || "", seed: options.seed ?? 0, temperature: options.temperature ?? 0.5, gap: options.gap ?? 0.3, warm: options.warm || false, stream: Boolean(options.onAudio) } : {}) }) + "\n")
+    worker.child.stdin.write(JSON.stringify({ chunks, ...(options.engine === "libra" ? { voice: options.voice || "aliya", style: options.style || "", lang: options.lang ?? "pt", pace: options.pace || "", seed: options.seed ?? 0, temperature: options.temperature ?? 0.5, gap: options.gap ?? 0.3, warm: options.warm || false, stream: Boolean(options.onAudio) } : {}) }) + "\n")
   })
 }
 

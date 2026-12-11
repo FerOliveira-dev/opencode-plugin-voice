@@ -56,7 +56,7 @@ export interface VoiceSettings {
 export const DEFAULT_SETTINGS: VoiceSettings = {
   enabled: true,
   stt: {
-    provider: "local",
+    provider: "whisper",
     openrouterModel: "openai/whisper-large-v3-turbo",
     groqModel: "whisper-large-v3-turbo",
     localBaseUrl: "http://localhost:8000",
@@ -72,14 +72,14 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
   },
   tts: {
     engine: "libra",
-    voice: "nina",
+    voice: "aliya",
     rate: 1,
-    volume: 100,
-    autoSpeak: false,
+    volume: 80,
+    autoSpeak: true,
     autoSpeakShortcut: "ctrl+shift+a",
-    libraStyle: "",
+    libraStyle: "cheerful",
     libraLanguage: "pt",
-    libraPace: "",
+    libraPace: "fast",
     libraSeed: 0,
     libraTemperature: 0.5,
     libraGap: 0.3,
@@ -111,6 +111,8 @@ export function normalizeSettings(value: unknown): VoiceSettings {
   const tts = (raw.tts ?? {}) as Partial<TtsSettings>
   const pick = <T>(field: keyof SttSettings, def: T): T => (stt[field] as T | undefined) ?? def
   const numeric = (value: unknown, minimum: number, maximum: number, fallback: number): number => typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= maximum ? value : fallback
+  const libraStyle: LibraStyle = LIBRA_STYLES.includes(tts.libraStyle as LibraStyle) ? tts.libraStyle! : DEFAULT_SETTINGS.tts.libraStyle
+  const libraPace: TtsSettings["libraPace"] = libraStyle === "" ? "" : tts.libraPace === "" || tts.libraPace === "slow" || tts.libraPace === "fast" ? tts.libraPace : DEFAULT_SETTINGS.tts.libraPace
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : DEFAULT_SETTINGS.enabled,
     stt: {
@@ -130,14 +132,14 @@ export function normalizeSettings(value: unknown): VoiceSettings {
     },
     tts: {
       engine: "libra",
-      voice: LIBRA_VOICES.includes(tts.voice as typeof LIBRA_VOICES[number]) ? tts.voice! : "nina",
+      voice: LIBRA_VOICES.includes(tts.voice as typeof LIBRA_VOICES[number]) ? tts.voice! : DEFAULT_SETTINGS.tts.voice,
       rate: tts.rate ?? DEFAULT_SETTINGS.tts.rate,
-      volume: numeric(tts.volume, 0, 100, 100),
+      volume: numeric(tts.volume, 0, 100, DEFAULT_SETTINGS.tts.volume),
       autoSpeak: tts.autoSpeak ?? DEFAULT_SETTINGS.tts.autoSpeak,
-      autoSpeakShortcut: typeof tts.autoSpeakShortcut === "string" && /^(?:none|(?:(?:ctrl|mod|alt|shift)\+)+[a-z0-9])$/.test(tts.autoSpeakShortcut) ? tts.autoSpeakShortcut : "ctrl+shift+a",
-      libraStyle: LIBRA_STYLES.includes(tts.libraStyle as LibraStyle) ? tts.libraStyle! : "",
-      libraLanguage: LIBRA_LANGUAGES.includes(tts.libraLanguage as typeof LIBRA_LANGUAGES[number]) ? tts.libraLanguage! : "pt",
-      libraPace: tts.libraStyle && LIBRA_STYLES.includes(tts.libraStyle) && ["slow", "fast"].includes(tts.libraPace ?? "") ? tts.libraPace! : "",
+      autoSpeakShortcut: typeof tts.autoSpeakShortcut === "string" && /^(?:none|(?:(?:ctrl|mod|alt|shift)\+)+[a-z0-9])$/.test(tts.autoSpeakShortcut) ? tts.autoSpeakShortcut : DEFAULT_SETTINGS.tts.autoSpeakShortcut,
+      libraStyle,
+      libraLanguage: LIBRA_LANGUAGES.includes(tts.libraLanguage as typeof LIBRA_LANGUAGES[number]) ? tts.libraLanguage! : DEFAULT_SETTINGS.tts.libraLanguage,
+      libraPace,
       libraSeed: Number.isInteger(tts.libraSeed) ? numeric(tts.libraSeed, 0, 2147483647, 0) : 0,
       libraTemperature: numeric(tts.libraTemperature, 0.05, 2, 0.5),
       libraGap: numeric(tts.libraGap, 0, 10, 0.3),

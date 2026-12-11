@@ -41,7 +41,7 @@ test("Libra validates its complete local assets and reuses the offline worker", 
   assert.equal((await synthesizePocket(["Nina."], undefined, settings)).readUInt32LE(24), 24000)
   const pid = await readFile(join(options.modelPath, "worker.pid"), "utf8")
   assert.equal(await readFile(join(options.modelPath, "style.txt"), "utf8"), "cheerful")
-  assert.equal(await readFile(join(options.modelPath, "voice.txt"), "utf8"), "nina")
+  assert.equal(await readFile(join(options.modelPath, "voice.txt"), "utf8"), "aliya")
   await synthesizePocket(["Segunda leitura."], undefined, { ...settings, voice: "aliya", style: "documentary" })
   assert.equal(await readFile(join(options.modelPath, "voice.txt"), "utf8"), "aliya")
   assert.equal(await readFile(join(options.modelPath, "style.txt"), "utf8"), "documentary")

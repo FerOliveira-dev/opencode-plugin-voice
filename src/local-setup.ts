@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -7,6 +7,48 @@ import { fileURLToPath } from "node:url"
 export type SetupComponent = "libra" | "whisper"
 export interface SetupStatus { running: boolean; component: string; message: string; supported: boolean; libraReady: boolean; whisperReady: boolean }
 let current = { running: false, component: "", message: "Nenhuma instalação iniciada." }
+
+/** Ordered interpreter candidates. Versioned system interpreters come first, then user-local uv/pyenv installs, and the bare system python stays last so it is only used when nothing compatible was found. */
+export function pythonCandidates(home: string, platform: string): string[] {
+  if (platform !== "linux") return ["/opt/homebrew/bin/python3.12", "/opt/homebrew/bin/python3.11", "/opt/homebrew/bin/python3.13", "/usr/bin/python3"]
+  const candidates = ["/usr/bin/python3.12", "/usr/bin/python3.11", "/usr/bin/python3.13"]
+  for (const version of ["3.12", "3.11", "3.13"]) {
+    candidates.push(join(home, ".local/bin", `python${version}`))
+    const uvRoot = join(home, ".local/share/uv/python")
+    try {
+      for (const entry of readdirSync(uvRoot).sort()) {
+        if (entry.startsWith(`cpython-${version}`)) candidates.push(join(uvRoot, entry, "bin", `python${version}`))
+      }
+    } catch { /* uv directory does not exist. */ }
+    const pyenvRoot = join(home, ".pyenv/versions")
+    try {
+      for (const entry of readdirSync(pyenvRoot).sort().reverse()) {
+        if (entry.startsWith(version)) candidates.push(join(pyenvRoot, entry, "bin", `python${version}`))
+      }
+    } catch { /* pyenv directory does not exist. */ }
+  }
+  candidates.push("/usr/bin/python3")
+  return candidates
+}
+
+/** Standard CUDA Toolkit locations. Desktop-launched services do not inherit the shell PATH, so nvcc must be found without it. */
+export function cudaCandidates(home: string, platform: string): string[] {
+  if (platform !== "linux") return []
+  const candidates = ["/usr/local/cuda/bin", "/opt/cuda/bin"]
+  try {
+    for (const entry of readdirSync("/usr/local").sort().reverse()) {
+      if (/^cuda-\d/.test(entry)) candidates.push(join("/usr/local", entry, "bin"))
+    }
+  } catch { /* /usr/local is unreadable. */ }
+  return candidates
+}
+
+/** Prepends CUDA Toolkit directories that contain nvcc to the child PATH; Linux services do not inherit the shell PATH. */
+export function setupPath(path: string, home: string, platform: string, exists: (file: string) => boolean): string {
+  if (platform !== "linux") return path
+  const toolkit = cudaCandidates(home, platform).filter((directory) => exists(join(directory, "nvcc")) && !path.split(":").includes(directory))
+  return toolkit.length ? [...toolkit, path].join(":") : path
+}
 
 export function setupStatus(): SetupStatus {
   const base = join(homedir(), ".local/share/opencode/voice-models")
@@ -25,8 +67,11 @@ export function startSetup(component: SetupComponent, confirmed: boolean): Setup
   if (current.running) throw new Error("Já existe uma preparação em andamento.")
   current = { running: true, component, message: "Iniciando preparação; aguarde." }
   const script = fileURLToPath(new URL("../tools/local-setup/install.py", import.meta.url))
-  const python = (process.platform === "linux" ? ["/usr/bin/python3.12", "/usr/bin/python3.11", "/usr/bin/python3.13", "/usr/bin/python3"] : ["/opt/homebrew/bin/python3.12", "/opt/homebrew/bin/python3.11", "/opt/homebrew/bin/python3.13", "/usr/bin/python3"]).find(existsSync) ?? "python3"
+  const python = pythonCandidates(homedir(), process.platform).find(existsSync) ?? "python3"
   const environment = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG"].flatMap((key) => process.env[key] ? [[key, process.env[key]!]] : []))
+  if (process.platform === "linux") {
+    environment.PATH = setupPath(environment.PATH || "/usr/bin:/bin", homedir(), process.platform, existsSync)
+  }
   const child = spawn(python, ["-u", script, component, "--confirm"], { env: environment, stdio: ["ignore", "pipe", "ignore"] })
   let buffer = ""
   const timer = setTimeout(() => { current.message = "Tempo limite de preparação atingido; os downloads parciais foram preservados."; child.kill("SIGTERM") }, 120 * 60 * 1000)
