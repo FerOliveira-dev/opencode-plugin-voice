@@ -1,6 +1,6 @@
 # Publicar — GitHub + npm
 
-Passo a passo para publicar o plugin `opencode-plugin-voice`.
+Passo a passo para publicar o plugin `opencode-to-speech`.
 
 ## 0. Antes de publicar (checklist)
 
@@ -10,13 +10,13 @@ Passo a passo para publicar o plugin `opencode-plugin-voice`.
 - [ ] `LICENSE` (MIT) presente
 - [ ] README PT/EN atualizados
 - [ ] Versão correta no `package.json` (`0.1.0`)
-- [ ] Nome livre no npm: `npm view opencode-plugin-voice version` → E404 = livre
-- [ ] Logado no npm: `npm whoami` → `nakamuraia`
+- [ ] Nome livre no npm: `npm view opencode-to-speech version` → E404 = livre
+- [ ] Logado no npm: `npm whoami` → `feroliveira`
 
 ## 1. GitHub
 
 ```powershell
-cd E:\opencode-plugins\plugins\opencode-plugin-voice
+cd E:\opencode-plugins\plugins\opencode-to-speech
 git init
 git add .
 git commit -m "feat: voice plugin (STT + TTS) for OpenCode"
@@ -27,13 +27,13 @@ Crie o repositório (escolha um):
 
 ```powershell
 # com GitHub CLI
-gh repo create NakamuraIA/opencode-plugin-voice --public --source . --push
+gh repo create FerOliveira-dev/opencode-to-speech --public --source . --push
 ```
 
 ou crie no site e depois:
 
 ```powershell
-git remote add origin https://github.com/NakamuraIA/opencode-plugin-voice.git
+git remote add origin https://github.com/FerOliveira-dev/opencode-to-speech.git
 git push -u origin main
 ```
 
@@ -56,13 +56,13 @@ npm publish
 Verificação:
 
 ```powershell
-npm view opencode-plugin-voice version
+npm view opencode-to-speech version
 ```
 
 ## 3. Testar a instalação pública
 
 ```powershell
-opencode plugin add opencode-plugin-voice
+opencode plugin add opencode-to-speech
 opencode plugin list
 ```
 
@@ -87,7 +87,7 @@ npm publish
 Usuários atualizam com:
 
 ```powershell
-opencode plugin update opencode-plugin-voice
+opencode plugin update opencode-to-speech
 ```
 
 ## Observações
@@ -95,5 +95,5 @@ opencode plugin update opencode-plugin-voice
 - **Kitsune-TTS** não vai no pacote: o `tools/kitsune-local/setup.ps1` baixa o
   código e o modelo oficiais (GPL-3.0) na máquina do usuário.
 - Se publicar um fork do Kitsune, cumpra a GPL-3.0 (código-fonte disponível).
-- O nome `@nakamuraia/opencode-plugin-voice` também está disponível como
+- O nome `@feroliveira/opencode-to-speech` também está disponível como
   alternativa com escopo, se preferir.

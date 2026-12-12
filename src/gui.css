@@ -1,7 +1,7 @@
-/* Nakamura Voice — inline voice controls. Colors
+/* OpenCode to Speech — inline voice controls. Colors
    follow the app's --v2-* tokens so both themes work. */
 
-.nakamura-voice-message-read {
+.opencode-to-speech-message-read {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -16,38 +16,38 @@
   cursor: pointer;
 }
 
-.nakamura-voice-inline-read-actions {
+.opencode-to-speech-inline-read-actions {
   display: flex;
   align-items: center;
   margin-top: 4px;
 }
 
-.nakamura-voice-message-read:hover,
-.nakamura-voice-message-read[aria-pressed="true"] {
+.opencode-to-speech-message-read:hover,
+.opencode-to-speech-message-read[aria-pressed="true"] {
   background: var(--v2-background-bg-layer-03, rgba(128, 128, 128, 0.15));
   color: var(--v2-text-text-base, currentColor);
 }
 
-.nakamura-voice-read-spinner {
+.opencode-to-speech-read-spinner {
   transform-box: view-box;
   transform-origin: center;
-  animation: nakamura-voice-spin 0.8s linear infinite;
+  animation: opencode-to-speech-spin 0.8s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nakamura-voice-read-spinner {
+  .opencode-to-speech-read-spinner {
     animation: none;
   }
 }
 
-.nakamura-voice-dictation {
+.opencode-to-speech-dictation {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
 }
 
-.nakamura-voice-dictation button {
+.opencode-to-speech-dictation button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -63,37 +63,37 @@
   cursor: pointer;
 }
 
-.nakamura-voice-dictation[hidden], .nakamura-voice-dictation button[hidden] { display: none; }
-.nakamura-voice-dictation button:disabled { opacity: .55; cursor: default; }
-.nakamura-voice-dictation button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-.nakamura-voice-dictation button:hover:not(:disabled) {
+.opencode-to-speech-dictation[hidden], .opencode-to-speech-dictation button[hidden] { display: none; }
+.opencode-to-speech-dictation button:disabled { opacity: .55; cursor: default; }
+.opencode-to-speech-dictation button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.opencode-to-speech-dictation button:hover:not(:disabled) {
   background: var(--v2-background-bg-layer-03, rgba(128, 128, 128, .15));
 }
 
-.nakamura-voice-dictation .nakamura-voice-mic[data-recording],
-.nakamura-voice-dictation .nakamura-voice-mic[data-recording]:hover {
+.opencode-to-speech-dictation .opencode-to-speech-mic[data-recording],
+.opencode-to-speech-dictation .opencode-to-speech-mic[data-recording]:hover {
   color: white;
   background: #c93740;
   box-shadow: 0 0 0 calc(var(--voice-mic-level, 0) * 3px) rgba(229, 72, 77, .4);
   transform: scale(calc(1 + var(--voice-mic-level, 0) * .1));
 }
 
-.nakamura-voice-dictation .nakamura-voice-mic[data-saved] {
+.opencode-to-speech-dictation .opencode-to-speech-mic[data-saved] {
   color: #e5484d;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nakamura-voice-dictation .nakamura-voice-mic[data-recording] {
+  .opencode-to-speech-dictation .opencode-to-speech-mic[data-recording] {
     transform: none;
     box-shadow: none;
   }
 }
 
-.nakamura-voice-dictation [data-action="voice-transcribe"] { background: #fff; color: #151515; }
-.nakamura-voice-dictation [data-action="voice-transcribe"]:hover:not(:disabled) { background: #e6e6e6; }
-.nakamura-voice-dictation [data-action="voice-send"] { background: #2563eb; color: #fff; }
-.nakamura-voice-dictation [data-action="voice-send"]:hover:not(:disabled) { background: #1d4ed8; }
-.nakamura-voice-dictation [data-action="voice-retry"] {
+.opencode-to-speech-dictation [data-action="voice-transcribe"] { background: #fff; color: #151515; }
+.opencode-to-speech-dictation [data-action="voice-transcribe"]:hover:not(:disabled) { background: #e6e6e6; }
+.opencode-to-speech-dictation [data-action="voice-send"] { background: #2563eb; color: #fff; }
+.opencode-to-speech-dictation [data-action="voice-send"]:hover:not(:disabled) { background: #1d4ed8; }
+.opencode-to-speech-dictation [data-action="voice-retry"] {
   width: auto;
   padding: 0 7px;
   border-radius: 6px;
@@ -101,7 +101,7 @@
   white-space: nowrap;
 }
 
-.nakamura-voice-dictation-status {
+.opencode-to-speech-dictation-status {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -110,7 +110,7 @@
   white-space: nowrap;
 }
 
-.nakamura-voice-row {
+.opencode-to-speech-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -118,23 +118,23 @@
   max-width: 460px;
 }
 
-.nakamura-voice-row > * {
+.opencode-to-speech-row > * {
   min-width: 0;
 }
 
-.nakamura-voice-control {
+.opencode-to-speech-control {
   width: 100%;
   max-width: 340px;
   min-width: 0;
 }
 
-.nakamura-voice-row button,
-.nakamura-voice-control button {
+.opencode-to-speech-row button,
+.opencode-to-speech-control button {
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.nakamura-voice-stack {
+.opencode-to-speech-stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -145,7 +145,7 @@
 
 /* Persistent read-aloud player, ChatGPT style. */
 
-.nakamura-voice-player {
+.opencode-to-speech-player {
   position: fixed;
   z-index: 9999;
   display: none;
@@ -162,15 +162,15 @@
   color: var(--v2-text-text-base, #fff);
 }
 
-.nakamura-voice-player-open {
+.opencode-to-speech-player-open {
   display: flex;
 }
 
-.nakamura-voice-player-error {
+.opencode-to-speech-player-error {
   border-color: #e5484d;
 }
 
-.nakamura-voice-player-toggle {
+.opencode-to-speech-player-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -185,28 +185,28 @@
   cursor: pointer;
 }
 
-.nakamura-voice-player-toggle:hover {
+.opencode-to-speech-player-toggle:hover {
   background: #e6e6e6;
 }
 
-.nakamura-voice-player-toggle:disabled {
+.opencode-to-speech-player-toggle:disabled {
   opacity: 0.6;
   cursor: default;
 }
 
-.nakamura-voice-player-error .nakamura-voice-player-toggle {
+.opencode-to-speech-player-error .opencode-to-speech-player-toggle {
   background: #e5484d;
   color: #fff;
 }
 
-.nakamura-voice-player-wave {
+.opencode-to-speech-player-wave {
   flex: 1 1 0;
   min-width: 0;
   height: 32px;
   display: block;
 }
 
-.nakamura-voice-player-time {
+.opencode-to-speech-player-time {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
   white-space: nowrap;
@@ -214,7 +214,7 @@
   color: var(--v2-text-text-muted, #b0b0b0);
 }
 
-.nakamura-voice-player-close {
+.opencode-to-speech-player-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -229,12 +229,12 @@
   cursor: pointer;
 }
 
-.nakamura-voice-player-close:hover {
+.opencode-to-speech-player-close:hover {
   background: var(--v2-background-bg-layer-04, #333);
   color: var(--v2-text-text-base, #fff);
 }
 
-@keyframes nakamura-voice-spin {
+@keyframes opencode-to-speech-spin {
   to {
     transform: rotate(360deg);
   }

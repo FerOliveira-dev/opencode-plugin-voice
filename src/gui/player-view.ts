@@ -14,7 +14,7 @@ import {
 // Floating player bar above the composer, ChatGPT style: play/pause, the
 // waveform built from the decoded audio, elapsed time, and a stop button.
 
-const PLAYER_CLASS = "nakamura-voice-player"
+const PLAYER_CLASS = "opencode-to-speech-player"
 
 const ICON_PAUSE = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`
 const ICON_PLAY = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>`
@@ -33,15 +33,15 @@ export function installPlayerView(ctx: Context): () => void {
   root.setAttribute("role", "region")
   root.setAttribute("aria-label", "Read aloud player")
   root.innerHTML = `
-    <button type="button" class="nakamura-voice-player-toggle" aria-label="Pause"></button>
-    <canvas class="nakamura-voice-player-wave"></canvas>
-    <span class="nakamura-voice-player-time">00:00</span>
-    <button type="button" class="nakamura-voice-player-close" aria-label="Stop reading">✕</button>`
+    <button type="button" class="opencode-to-speech-player-toggle" aria-label="Pause"></button>
+    <canvas class="opencode-to-speech-player-wave"></canvas>
+    <span class="opencode-to-speech-player-time">00:00</span>
+    <button type="button" class="opencode-to-speech-player-close" aria-label="Stop reading">✕</button>`
   document.body.appendChild(root)
 
-  const toggle = root.querySelector(".nakamura-voice-player-toggle") as HTMLButtonElement
-  const close = root.querySelector(".nakamura-voice-player-close") as HTMLButtonElement
-  const time = root.querySelector(".nakamura-voice-player-time") as HTMLElement
+  const toggle = root.querySelector(".opencode-to-speech-player-toggle") as HTMLButtonElement
+  const close = root.querySelector(".opencode-to-speech-player-close") as HTMLButtonElement
+  const time = root.querySelector(".opencode-to-speech-player-time") as HTMLElement
   const canvas = root.querySelector("canvas") as HTMLCanvasElement
 
   toggle.addEventListener("click", (event) => {

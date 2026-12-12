@@ -5,11 +5,11 @@ import { playerPhase, type ReadingSource } from "./player"
 import { enqueueReading, readingQueue, cancelReadings, type Reading } from "./read-queue"
 import { errorMessage } from "./error-message"
 
-const CLASS = "nakamura-voice-message-read"
-const INLINE_ACTIONS = "nakamura-voice-inline-read-actions"
+const CLASS = "opencode-to-speech-message-read"
+const INLINE_ACTIONS = "opencode-to-speech-inline-read-actions"
 const SPEAKER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>'
 const STOP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'
-const LOADING = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.2"/><circle class="nakamura-voice-read-spinner" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="42 15"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/></svg>'
+const LOADING = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.2"/><circle class="opencode-to-speech-read-spinner" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="42 15"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/></svg>'
 const QUEUED = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 
 export function matchesReadingSource(partID: string, source: ReadingSource | null): boolean {

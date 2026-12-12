@@ -1,4 +1,4 @@
-# OpenCode Voice — fork com Libra TTS
+# OpenCode to Speech — fork com Libra TTS
 
 Fork modificado de [NakamuraIA/opencode-plugin-voice](https://github.com/NakamuraIA/opencode-plugin-voice), com crédito ao autor original NakamuraIA e licença MIT preservada.
 
@@ -13,7 +13,7 @@ Libra TTS offline com streaming, oito vozes, estilos, normalização de fala em 
 No terminal, execute este único comando:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh
+curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh
 ```
 
 O comando pede ao OpenCode para instalar o plugin, localiza os arquivos do projeto baixados pelo próprio OpenCode e executa o setup dentro dessa pasta. Ele instala e valida Node.js 22 e Python 3.12 localmente, sem `sudo`, e prepara **Libra e Whisper**. Não é necessário clonar o projeto nem instalar Node.js ou Python antes. Use o OpenCode Desktop 2.x.
@@ -23,7 +23,7 @@ O setup oferece suporte a **Mac com Apple Silicon** e **Ubuntu/Linux x64 com NVI
 Para instalar apenas os runtimes locais, sem baixar modelos:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh -s -- --bootstrap-only
+curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh -s -- --bootstrap-only
 ```
 
 Você pode repetir o comando completo para retomar a instalação; ele pede ao OpenCode para atualizar o plugin antes de executar o instalador, reutilizando os modelos já verificados. Se a atualização falhar, o setup para em vez de executar uma cópia antiga do cache. A tela **Settings → Voice** apenas informa se os arquivos necessários estão presentes.
@@ -34,7 +34,7 @@ Os arquivos ficam em `~/.local/share/opencode/voice-models/`. Não copie o `.ven
 
 ### Acesso à rede necessário
 
-O script inicial vem de `raw.githubusercontent.com`; o OpenCode obtém o plugin do GitHub e suas dependências JavaScript do registro npm. O setup baixa Node.js da distribuição oficial, uv e Python gerenciado pelo uv, além das dependências Python do PyPI e, no Ubuntu, do índice CUDA do PyTorch. Os modelos e seus checksums vêm da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/tag/voice-models-v1). Nenhum download de modelo ou checksum usa Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
+O script inicial vem de `raw.githubusercontent.com`; o OpenCode obtém o plugin do GitHub e suas dependências JavaScript do registro npm. O setup baixa Node.js da distribuição oficial, uv e Python gerenciado pelo uv, além das dependências Python do PyPI e, no Ubuntu, do índice CUDA do PyTorch. Os modelos e seus checksums vêm da [release versionada no GitHub](https://github.com/FerOliveira-dev/opencode-to-speech/releases/tag/voice-models-v1). Nenhum download de modelo ou checksum usa Hugging Face. Os assets do GitHub redirecionam para `release-assets.githubusercontent.com`; é necessário testar o acesso a esse domínio na rede restrita. Não tente contornar controles de rede da organização; peça ao administrador para autorizar os domínios necessários.
 
 ### Ubuntu: observações importantes
 

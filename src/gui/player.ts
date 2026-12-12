@@ -102,7 +102,7 @@ let systemKeepAlive: number | null = null
 
 // One window at a time owns playback, so two windows cannot speak together.
 const WINDOW_ID = Math.random().toString(36).slice(2)
-const LOCK_KEY = "nakamura-voice:playback-owner"
+const LOCK_KEY = "opencode-to-speech:playback-owner"
 let heartbeat: number | null = null
 
 function acquireLock(): boolean {

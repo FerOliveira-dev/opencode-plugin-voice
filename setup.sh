@@ -4,9 +4,10 @@ set -eu
 NODE_VERSION="v22.22.3"
 UV_VERSION="0.13.14"
 PYTHON_VERSION="3.12.12"
-PLUGIN_NAME="opencode-plugin-voice"
-PLUGIN_SPEC="github:FerOliveira-dev/opencode-plugin-voice"
-PLUGIN_GIT_URL="https://github.com/FerOliveira-dev/opencode-plugin-voice.git"
+PLUGIN_NAME="opencode-to-speech"
+PLUGIN_SPEC="github:FerOliveira-dev/opencode-to-speech"
+PLUGIN_GIT_URL="https://github.com/FerOliveira-dev/opencode-to-speech.git"
+LEGACY_PLUGIN_NAME="opencode-plugin-voice"
 
 say() {
   printf '%s\n' "$*"
@@ -19,7 +20,7 @@ fail() {
 
 usage() {
   cat <<'EOF'
-Uso: curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh
+Uso: curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh
      ou ./setup.sh [--bootstrap-only | --help]
 
 Instala uma revisão Git exata do plugin pelo OpenCode e prepara Node.js, Python, Libra e Whisper.
@@ -72,7 +73,7 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
     [ -f "$candidate/package.json" ] || continue
     [ -f "$candidate/setup.sh" ] || continue
     [ -f "$candidate/tools/voice-setup-cli/install.py" ] || continue
-    if grep -Eq '"name"[[:space:]]*:[[:space:]]*"opencode-plugin-voice"' "$candidate/package.json"; then
+    if grep -Eq '"name"[[:space:]]*:[[:space:]]*"opencode-to-speech"' "$candidate/package.json"; then
       if [ -z "$PACKAGE_DIR" ] || [ "$candidate/../../package.json" -nt "$PACKAGE_DIR/../../package.json" ]; then
         PACKAGE_DIR=$candidate
       fi
@@ -85,10 +86,17 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   "$OPENCODE_BIN" plugin remove "$PLUGIN_SPEC" || fail "não foi possível remover a referência antiga do Voice. A revisão nova e os arquivos existentes foram preservados."
   for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$PLUGIN_NAME"; do
     [ -f "$candidate/../../package.json" ] || continue
-    OLD_SPEC=$(grep -Eo '"github:FerOliveira-dev/opencode-plugin-voice#([0-9a-f]{40}|[0-9a-f]{64})"' "$candidate/../../package.json" | tr -d '"' | sed -n '1p')
+    OLD_SPEC=$(grep -Eo '"github:FerOliveira-dev/opencode-to-speech#([0-9a-f]{40}|[0-9a-f]{64})"' "$candidate/../../package.json" | tr -d '"' | sed -n '1p')
     if [ -n "$OLD_SPEC" ] && [ "$OLD_SPEC" != "$PINNED_SPEC" ]; then
       "$OPENCODE_BIN" plugin remove "$OLD_SPEC" || fail "não foi possível remover uma referência antiga do Voice; os arquivos foram preservados."
     fi
+  done
+  for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$LEGACY_PLUGIN_NAME"; do
+    [ -f "$candidate/../../package.json" ] || continue
+    LEGACY_SPECS=$(grep -Eo '"github:FerOliveira-dev/opencode-plugin-voice(#[0-9a-f]{40}|#[0-9a-f]{64})?"' "$candidate/../../package.json" | tr -d '"' | sort -u)
+    for OLD_SPEC in $LEGACY_SPECS; do
+      "$OPENCODE_BIN" plugin remove "$OLD_SPEC" || fail "não foi possível remover uma referência do plugin antigo; os arquivos foram preservados."
+    done
   done
 
   say "Usando o projeto baixado pelo OpenCode em $PACKAGE_DIR"
@@ -174,7 +182,7 @@ RUNTIME_BIN="$RUNTIME_HOME/bin"
 UV_BIN="$RUNTIME_BIN/uv"
 NODE_BIN="$NODE_HOME/bin/node"
 PYTHON_BIN="$RUNTIME_BIN/python3.12"
-TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/opencode-voice-setup.XXXXXX") || fail "não foi possível criar diretório temporário."
+TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/opencode-to-speech-setup.XXXXXX") || fail "não foi possível criar diretório temporário."
 trap 'rm -rf "$TEMP_DIR"' EXIT HUP INT TERM
 mkdir -p "$RUNTIME_BIN" "$RUNTIME_HOME"
 PATH="$RUNTIME_BIN:$PATH"

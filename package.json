@@ -1,18 +1,18 @@
 {
-  "name": "opencode-plugin-voice",
+  "name": "opencode-to-speech",
   "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local dictation and streaming read-aloud for OpenCode, with Libra TTS, PT-BR normalization and playback controls.",
   "license": "MIT",
-  "author": "NakamuraIA",
-  "homepage": "https://github.com/FerOliveira-dev/opencode-plugin-voice",
+  "author": "FerOliveira",
+  "homepage": "https://github.com/FerOliveira-dev/opencode-to-speech",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/FerOliveira-dev/opencode-plugin-voice.git"
+    "url": "git+https://github.com/FerOliveira-dev/opencode-to-speech.git"
   },
   "bugs": {
-    "url": "https://github.com/FerOliveira-dev/opencode-plugin-voice/issues"
+    "url": "https://github.com/FerOliveira-dev/opencode-to-speech/issues"
   },
   "keywords": [
     "opencode",

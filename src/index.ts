@@ -53,7 +53,7 @@ function cacheSet(key: string, audio: Buffer): void {
 }
 
 export default Plugin.define({
-  id: "nakamura-voice",
+  id: "opencode-to-speech",
   async setup(ctx) {
     const pocketOwner = Symbol("voice-location")
     retainPocket(pocketOwner)
@@ -63,8 +63,8 @@ export default Plugin.define({
     })
     function warmLocalModels(settings: VoiceSettings): void {
       if (!settings.enabled) return
-      if (settings.tts.engine === "libra") void warmLibra(pocketOwner).catch((error) => console.warn("[nakamura-voice] Libra:", error.message))
-      if (settings.stt.provider === "whisper") void warmWhisper().catch((error) => console.warn("[nakamura-voice] Whisper:", error.message))
+      if (settings.tts.engine === "libra") void warmLibra(pocketOwner).catch((error) => console.warn("[opencode-to-speech] Libra:", error.message))
+      if (settings.stt.provider === "whisper") void warmWhisper().catch((error) => console.warn("[opencode-to-speech] Whisper:", error.message))
     }
     const option = (name: string): string => {
       const value = ctx.options[name]

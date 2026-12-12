@@ -74,7 +74,7 @@ async function transcribeOpenRouter(audio: Buffer, stt: SttSettings, apiKey: str
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
-      "X-Title": "opencode-plugin-voice",
+      "X-Title": "opencode-to-speech",
     },
     body: JSON.stringify(body),
     signal,

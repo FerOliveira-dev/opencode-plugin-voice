@@ -192,7 +192,7 @@ export function VoiceSettingsPage() {
       <LocalSetup ctx={ctx} />
       <ui.SettingsSection title="Speech to Text (dictation)">
         <ui.SettingsRow title="Provider" description="Where audio is transcribed.">
-          <div class="nakamura-voice-control">
+          <div class="opencode-to-speech-control">
             <ui.Select
               options={providerOptions}
               value={s().provider}
@@ -202,7 +202,7 @@ export function VoiceSettingsPage() {
           </div>
         </ui.SettingsRow>
         <Show when={s().provider === "whisper"} fallback={<ui.SettingsRow title="Model" description="Exact model id, or pick from the list.">
-          <div class="nakamura-voice-stack">
+          <div class="opencode-to-speech-stack">
             <ui.TextInput value={modelValue()} onInput={setModel} label="STT model" />
             <ui.Select
               options={modelOptions()}
@@ -216,7 +216,7 @@ export function VoiceSettingsPage() {
           <ui.SettingsRow title="Whisper Large V3 Turbo Q5" description="O plugin carrega o modelo ao iniciar e o mantém em memória entre transcrições." />
         </Show>
         <ui.SettingsRow title="Language" description="ISO 639-1 code, or auto-detect.">
-          <div class="nakamura-voice-control">
+          <div class="opencode-to-speech-control">
             <ui.Select
               options={languageOptions}
               value={s().language}
@@ -234,7 +234,7 @@ export function VoiceSettingsPage() {
           />
         </ui.SettingsRow>
         <ui.SettingsRow title="Temperature" description="Lower is more deterministic.">
-          <div class="nakamura-voice-control">
+          <div class="opencode-to-speech-control">
             <ui.Select
               options={temperatureOptions}
               value={String(s().temperature)}
@@ -265,7 +265,7 @@ export function VoiceSettingsPage() {
           </ui.SettingsRow>
         </Show>
         <ui.SettingsRow title="OpenRouter API key" description={s().hasOpenrouterKey ? "Saved. Type a new key to replace it, or clear the field to remove." : "Saved in this plugin only. Or set OPENROUTER_API_KEY in the environment."}>
-          <div class="nakamura-voice-row">
+          <div class="opencode-to-speech-row">
             <ui.TextInput
               type="password"
               value={s().openrouterApiKey}
@@ -279,7 +279,7 @@ export function VoiceSettingsPage() {
           </div>
         </ui.SettingsRow>
         <ui.SettingsRow title="Groq API key" description={s().hasGroqKey ? "Saved. Type a new key to replace it, or clear the field to remove." : "Saved in this plugin only. Or set GROQ_API_KEY in the environment."}>
-          <div class="nakamura-voice-row">
+          <div class="opencode-to-speech-row">
             <ui.TextInput
               type="password"
               value={s().groqApiKey}
@@ -293,9 +293,9 @@ export function VoiceSettingsPage() {
           </div>
         </ui.SettingsRow>
         <ui.SettingsRow title="Microphone" description="Check the input level before dictating.">
-          <div class="nakamura-voice-row">
-            <div class="nakamura-voice-meter" aria-hidden="true">
-              <div class="nakamura-voice-meter-fill" style={{ width: `${Math.min(100, Math.round(micLevel() * 400))}%` }} />
+          <div class="opencode-to-speech-row">
+            <div class="opencode-to-speech-meter" aria-hidden="true">
+              <div class="opencode-to-speech-meter-fill" style={{ width: `${Math.min(100, Math.round(micLevel() * 400))}%` }} />
             </div>
             <ui.Button onClick={() => void toggleMicTest()}>
               {micActive() ? "Stop test" : "Test microphone"}

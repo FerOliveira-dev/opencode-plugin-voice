@@ -3,7 +3,7 @@ import type { Context } from "@opencode/plugin/gui"
 import type { SetupStatus } from "../local-setup"
 import { localSetupStatus } from "./client"
 
-const SETUP_COMMAND = "curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-plugin-voice/main/setup.sh | sh"
+const SETUP_COMMAND = "curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh"
 
 export function LocalSetup(props: { ctx: Context }) {
   const ui = props.ctx.ui

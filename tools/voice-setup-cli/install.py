@@ -21,7 +21,7 @@ from pathlib import Path
 
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
 MODEL_RELEASE_TAG = "voice-models-v1"
-MODEL_RELEASE_URL = f"https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/download/{MODEL_RELEASE_TAG}"
+MODEL_RELEASE_URL = f"https://github.com/FerOliveira-dev/opencode-to-speech/releases/download/{MODEL_RELEASE_TAG}"
 MODEL_MANIFEST_URL = f"{MODEL_RELEASE_URL}/manifest.json"
 MODEL_MANIFEST_SHA256 = "a767741faffd672c2f83addba8fbb6256b3985644f03b7084f734d08f39ad13f"
 MODEL_MANIFEST_MAX_BYTES = 64 * 1024

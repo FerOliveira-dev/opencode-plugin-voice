@@ -13,7 +13,7 @@ const model = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp/gg
 const root = join(homedir(), ".local/share/opencode/voice-models/whisper-cpp")
 const endpoint = "/v1/audio/transcriptions"
 
-const workerKey = Symbol.for("nakamura-voice.whisper-worker.v2")
+const workerKey = Symbol.for("opencode-to-speech.whisper-worker.v2")
 const shared = globalThis as typeof globalThis & { [workerKey]?: ReturnType<typeof start> }
 
 async function localPort(): Promise<number> {

@@ -59,7 +59,7 @@ interface PocketState {
 }
 
 // Locations load separate module instances inside the same OpenCode service.
-const stateKey = Symbol.for("nakamura-voice.pocket-worker")
+const stateKey = Symbol.for("opencode-to-speech.pocket-worker")
 const shared = globalThis as typeof globalThis & { [stateKey]?: PocketState }
 const state = shared[stateKey] ??= { libraEnabled: false, owners: new Set() }
 

@@ -1,4 +1,4 @@
-// Smoke test for the server-side parts of opencode-plugin-voice.
+// Smoke test for the server-side parts of opencode-to-speech.
 // Run (from the plugin root): node --experimental-strip-types tests/smoke.mjs
 import { listVoices, synthesize } from "../src/tts.ts";
 import { listOpenRouterModels, GROQ_MODELS } from "../src/stt.ts";

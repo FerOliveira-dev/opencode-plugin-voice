@@ -71,7 +71,7 @@ const stringArray = (items: object) => ({
 const setupStatus = { type: "object", properties: { supported: { type: "boolean" }, libraReady: { type: "boolean" }, whisperReady: { type: "boolean" } }, required: ["supported", "libraReady", "whisperReady"], additionalProperties: false }
 
 export const Voice = Rpc.define({
-  id: "nakamura-voice.rpc",
+  id: "opencode-to-speech.rpc",
   methods: {
     localSetupStatus: { input: empty, output: setupStatus },
     assistantText: {
