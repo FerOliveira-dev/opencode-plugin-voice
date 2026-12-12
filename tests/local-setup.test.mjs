@@ -71,8 +71,8 @@ test("OpenCode package ships its setup files without a Git preparation build scr
   assert.equal(typeof packageJson.scripts["build:dist"], "string")
 })
 
-for (const updateFails of [false, true]) {
-  test(`bootstrap updates the configured package before handoff (update failure: ${updateFails})`, () => {
+for (const cleanupFails of [false, true]) {
+  test(`bootstrap installs a pinned revision and handles cleanup failure: ${cleanupFails}`, () => {
     const root = mkdtempSync(join(tmpdir(), "voice-bootstrap-"))
     try {
       const bin = join(root, "bin")
@@ -80,20 +80,32 @@ for (const updateFails of [false, true]) {
       mkdirSync(bin)
       const log = join(root, "calls")
       writeFileSync(join(bin, "opencode"), `#!/bin/sh
-printf '%s %s %s\\n' "$1" "$2" "$3" >> "$MOCK_LOG"
+printf '%s %s' "$1" "$2" >> "$MOCK_LOG"
+if [ -n "$3" ]; then printf ' %s' "$3" >> "$MOCK_LOG"; fi
+printf '\\n' >> "$MOCK_LOG"
 case "$1 $2" in
   'plugin add') exit 0 ;;
-  'plugin update') exit ${updateFails ? 1 : 0} ;;
-  'models ') exit 0 ;;
+  'plugin remove')
+    if ${cleanupFails ? '[ "$3" = "github:FerOliveira-dev/opencode-plugin-voice" ]' : 'false'}; then exit 1; fi
+    exit 0 ;;
   'debug paths') printf 'cache       %s\\n' "$MOCK_CACHE" ;;
   *) exit 2 ;;
 esac
 `, { mode: 0o755 })
+      writeFileSync(join(bin, "git"), `#!/bin/sh
+printf 'git %s %s %s\\n' "$1" "$2" "$3" >> "$MOCK_LOG"
+[ "$1 $2 $3" = "ls-remote https://github.com/FerOliveira-dev/opencode-plugin-voice.git refs/heads/main" ] || exit 2
+printf '%s\\trefs/heads/main\\n' "$MOCK_REVISION"
+`, { mode: 0o755 })
+      const revision = "0123456789abcdef0123456789abcdef01234567"
+      const pinned = `github:FerOliveira-dev/opencode-plugin-voice#${revision}`
       let newest
       for (const [bucket, time, spec] of [
-        ["a-new", 200, "github:FerOliveira-dev/opencode-plugin-voice"],
-        ["z-old", 100, "github:FerOliveira-dev/opencode-plugin-voice"],
-        ["zz-other", 300, "github:other/opencode-plugin-voice"],
+        ["old-floating", 100, "github:FerOliveira-dev/opencode-plugin-voice"],
+        ["old-pinned", 150, "github:FerOliveira-dev/opencode-plugin-voice#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        ["old-pinned-sha256", 175, `github:FerOliveira-dev/opencode-plugin-voice#${"b".repeat(64)}`],
+        ["new-pinned", 200, pinned],
+        ["other-repository", 300, "github:other/opencode-plugin-voice#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
       ]) {
         const install = join(cache, "npm", bucket, "123")
         const pkg = join(install, "node_modules/opencode-plugin-voice")
@@ -103,22 +115,29 @@ esac
         writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "opencode-plugin-voice" }))
         writeFileSync(join(pkg, "tools/voice-setup-cli/install.py"), "# fixture")
         writeFileSync(join(pkg, "setup.sh"), '#!/bin/sh\nprintf "HANDOFF %s %s\\n" "$0" "$1"\n')
-        if (bucket === "a-new") newest = pkg
+        if (bucket === "new-pinned") newest = pkg
       }
       const result = spawnSync("sh", ["-s", "--", "--bootstrap-only"], {
         input: readFileSync(new URL("../setup.sh", import.meta.url)),
         encoding: "utf8",
         cwd: root,
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MOCK_CACHE: cache, MOCK_LOG: log },
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MOCK_CACHE: cache, MOCK_LOG: log, MOCK_REVISION: revision },
       })
       const calls = readFileSync(log, "utf8").trim().split("\n")
-      assert.equal(calls[0], "plugin add github:FerOliveira-dev/opencode-plugin-voice")
-      assert.equal(calls[1].trim(), "models")
-      assert.equal(calls[2], "plugin update github:FerOliveira-dev/opencode-plugin-voice")
-      if (updateFails) {
+      assert.equal(calls[0], "git ls-remote https://github.com/FerOliveira-dev/opencode-plugin-voice.git refs/heads/main")
+      assert.equal(calls[1], `plugin add ${pinned}`)
+      assert.equal(calls[2], "debug paths")
+      assert.equal(calls[3], "plugin remove github:FerOliveira-dev/opencode-plugin-voice")
+      if (cleanupFails) {
+        assert.equal(calls.length, 4)
         assert.notEqual(result.status, 0)
         assert.doesNotMatch(result.stdout, /HANDOFF/)
       } else {
+        assert.deepEqual(calls.slice(4).sort(), [
+          "plugin remove github:FerOliveira-dev/opencode-plugin-voice#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          `plugin remove github:FerOliveira-dev/opencode-plugin-voice#${"b".repeat(64)}`,
+        ].sort())
+        assert.equal(calls.length, 6)
         assert.equal(result.status, 0, result.stderr)
         assert.ok(result.stdout.includes(`HANDOFF ${newest}/setup.sh --installed-bootstrap-only`), result.stdout)
       }
