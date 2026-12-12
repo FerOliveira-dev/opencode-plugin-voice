@@ -111,6 +111,9 @@ const DOMAIN_TERMS: [RegExp, string][] = [
   [/\bcodec\b/gi, "códec"],
   [/\btokenizer\b/gi, "toquenáizer"],
   [/\btoolkit\b/gi, "tôlquite"],
+  [/\btypecheck\b/gi, "táipe tchék"],
+  [/\bsetup\b/gi, "sé tâp"],
+  [/\bSHA\b/gi, "chá"],
   [/\bggml\b/gi, "gê gê eme éle"],
   [/\bq5\b/gi, "quê cinco"],
   [/\blarge\b/gi, "lárdji"],
@@ -155,7 +158,7 @@ const DEVELOPER_WORDS: Record<string, string> = {
   credit: "cré-di-ti", debit: "débit",
   code: "côud", title: "táitol", detail: "ditêil", details: "ditêils",
   sync: "sínc", draft: "dráft", lint: "línt", deploy: "diplói",
-  branch: "bréntch", commit: "comít", push: "púch", pull: "púl",
+  branch: "bréntch", commit: "co mit", push: "púch", pull: "púl",
   merge: "mârdj", rebase: "ribêis", diff: "díf", patch: "pétch",
   build: "bíld", debug: "dibâg", bug: "bâg", release: "rilís",
   request: "ricuést", response: "rispóns", payload: "pêiloud",
@@ -174,9 +177,29 @@ const DEVELOPER_WORDS: Record<string, string> = {
 const LETTER_NAMES: Record<string, string> = Object.fromEntries(
   [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter, index) => [
     letter,
-    ["a", "bê", "cê", "dê", "e", "éfe", "gê", "agá", "i", "jota", "cá", "éle", "ême", "êne", "o", "pê", "quê", "érre", "ésse", "tê", "u", "vê", "dáblio", "xis", "ípsilon", "zê"][index],
+    ["a", "bê", "cê", "dê", "e", "éfe", "gê", "agá", "i", "jota", "cá", "éle", "ême", "êne", "o", "pê", "quê", "érre", "ésse", "tê", "u", "vê", "dáblio", "chiz", "ípsilon", "zê"][index],
   ]),
 )
+
+// Recognize architecture names, not arbitrary identifiers or parts of paths.
+const architecturePattern = /(?<![\p{L}\p{N}_/\\.-])(?:x86(?:[_-](?:32|64))?|x(?:32|64)|amd64|i[3-6]86|ia[_-]?(?:32|64)|aarch(?:32|64)|arm(?:32|64|v[4-9](?:\.\d+)?[larm]?|hf|el)?|risc(?:[-_]?v(?:32|64|128)?)?|mips(?:32|64)?(?:el|le)?|(?:powerpc|ppc)(?:32|64)?(?:le|el)?|s390x?|sparc(?:32|64)?|loongarch(?:32|64)?)(?![\p{L}\p{N}_/\\-]|\.[\p{L}\p{N}])/giu
+
+/** Spell architecture initials, preserving word parts and numeric groups. */
+export function expandArchitectures(text: string): string {
+  return text.replace(architecturePattern, (name) => {
+    const parts = name.replace(/(?<=\d)[_-](?=\d)/g, ",").match(/\d+|[a-z]+|[.,]/gi) ?? []
+    return parts.map((part) => {
+      if (part === ".") return "ponto"
+      if (part === "," || /^\d+$/.test(part)) return part
+      if (part.toLowerCase() === "powerpc") return "Power pê cê"
+      if (part.toLowerCase() === "aarch") return "a Arch"
+      if (part.toLowerCase() === "loongarch") return "LoongArch"
+      if (part.toLowerCase() === "risc") return "rísqui"
+      if (part.toLowerCase() === "riscv") return "rísqui vê"
+      return [...part.toUpperCase()].map((letter) => letter === "E" ? "ê" : LETTER_NAMES[letter]).join(" ")
+    }).join(" ").replace(/ +,/g, ",")
+  })
+}
 
 /** Uppercase alone cannot tell an acronym from a word or an identifier. */
 const UPPERCASE_WORDS = new Set([

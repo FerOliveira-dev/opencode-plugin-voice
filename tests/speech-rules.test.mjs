@@ -9,7 +9,7 @@ const bundled = await build({
   format: "esm",
   write: false,
 })
-const { expandSymbols, expandUnits, applySpeechRules } = await import(
+const { expandArchitectures, expandSymbols, expandUnits, applySpeechRules } = await import(
   `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString("base64")}`
 )
 
@@ -121,4 +121,14 @@ test("regras em revisão ficam desligadas por padrão", () => {
 test("normalização de número não é duplicada", () => {
   assert.equal(applySpeechRules("mil duzentos e trinta e quatro reais"), "mil duzentos e trinta e quatro reais")
   assert.equal(applySpeechRules("dez de dezembro de dois mil e vinte e seis"), "dez de dezembro de dois mil e vinte e seis")
+})
+
+test("architecture expansion spells letters and leaves numeric groups for the normalizer", () => {
+  assert.equal(expandArchitectures("ARM64 x86_64 AMD64 aarch64"), "a érre ême 64 chiz 86, 64 a ême dê 64 a Arch 64")
+  assert.equal(expandArchitectures("PowerPC PowerPC64LE AArch32"), "Power pê cê Power pê cê 64 éle ê a Arch 32")
+  assert.equal(expandArchitectures("LoongArch LoongArch32 loongarch64"), "LoongArch LoongArch 32 LoongArch 64")
+  assert.equal(expandArchitectures("ARMv8.1 RISC-V riscv64 PPC64LE s390x"), "a érre ême vê 8 ponto 1 rísqui vê rísqui vê 64 pê pê cê 64 éle ê ésse 390 chiz")
+  for (const text of ["my_arm64", "arm64worker", "x86_64-linux-gnu", "src/arm64.ts", "https://example.com/arm64", "9a29792", "RTX4070", "SHA-256"]) {
+    assert.equal(expandArchitectures(text), text)
+  }
 })

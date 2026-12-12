@@ -5,7 +5,7 @@ import { marked, type Token } from "marked"
 import { initSync } from "../tools/tts-normalize/tts_normalize.js"
 import { synthesizePocket } from "./pocket"
 import type { TtsSettings } from "./settings"
-import { applySpeechRules, expandSymbols, expandUnits } from "./speech-rules"
+import { applySpeechRules, expandArchitectures, expandSymbols, expandUnits } from "./speech-rules"
 
 /**
  * Text normalization is delegated to tts-normalize (MIT, WebAssembly), the
@@ -22,7 +22,19 @@ function wasmPath(): string {
 
 const normalizer = initSync(readFileSync(wasmPath()))
 
-function collect(tokens: Token[], out: string[]): void {
+const HASH_CHARACTER_NAMES: Record<string, string> = {
+  "0": "zero", "1": "um", "2": "dois", "3": "três", "4": "quatro",
+  "5": "cinco", "6": "seis", "7": "sete", "8": "oito", "9": "nove",
+  a: "a", b: "bê", c: "cê", d: "dê", e: "ê", f: "éfe",
+}
+
+/** Only a whole hexadecimal inline-code span is treated as a spoken hash. */
+function spellInlineHash(text: string): string {
+  if (!/^[a-f\d]{7,64}$/i.test(text)) return text
+  return [...text.toLowerCase()].map((character) => HASH_CHARACTER_NAMES[character]).join(", ")
+}
+
+function collect(tokens: Token[], out: string[], spellHashes: boolean): void {
   for (const token of tokens) {
     switch (token.type) {
       case "space":
@@ -38,32 +50,34 @@ function collect(tokens: Token[], out: string[]): void {
         break
       case "list":
         for (const item of token.items) {
-          collect(item.tokens, out)
+          collect(item.tokens, out, spellHashes)
           out.push("\n\n")
         }
         break
       case "paragraph":
       case "heading":
       case "blockquote":
-        if ("tokens" in token && token.tokens) collect(token.tokens, out)
+        if ("tokens" in token && token.tokens) collect(token.tokens, out, spellHashes)
         else if ("text" in token && typeof token.text === "string") out.push(token.text)
         out.push("\n")
         break
       case "br":
         out.push("\n")
         break
+      case "codespan":
+        out.push(spellHashes ? spellInlineHash(token.text) : token.text)
+        break
       default:
-        if ("tokens" in token && token.tokens) collect(token.tokens, out)
+        if ("tokens" in token && token.tokens) collect(token.tokens, out, spellHashes)
         else if ("text" in token && typeof token.text === "string") out.push(token.text)
     }
   }
 }
 
-/** Markdown in, plain prose out. No spoken labels are added. */
-export function stripMarkdown(text: string): string {
+function markdownProse(text: string, spellHashes: boolean): string {
   const tokens = marked.lexer(text.replace(/\r\n?/g, "\n"), { gfm: true })
   const out: string[] = []
-  collect(tokens, out)
+  collect(tokens, out, spellHashes)
   return out
     .join("")
     .replace(/[ \t]+/g, " ")
@@ -72,15 +86,29 @@ export function stripMarkdown(text: string): string {
     .trim()
 }
 
-/** Normalizes numbers, dates, money and abbreviations through tts-normalize. */
+/** Markdown in, plain prose out. No spoken labels are added. */
+export function stripMarkdown(text: string): string {
+  return markdownProse(text, false)
+}
+
+/** Only an explicitly Portuguese locale enables the manual PT-BR layer. */
+function isPortuguese(language: string): boolean {
+  return /^pt(?:[-_][a-z0-9]+)*$/i.test(language.trim())
+}
+
+/** Normalize in the selected language; auto must not implicitly become Portuguese. */
 export function normalizeForSpeech(text: string, language = "pt-BR"): string {
-  return normalizer.normalize(text, language === "auto" || !language ? "pt-BR" : language)
+  const locale = language.trim()
+  if (!locale || locale.toLowerCase() === "auto") return text
+  return normalizer.normalize(text, isPortuguese(locale) ? "pt-BR" : locale)
 }
 
 function prepareKnownSpeechTerms(text: string): string {
   return text
     .replace(/\bNode\.js\b/gi, "Nôde")
     .replace(/\bNode\b/gi, "Nôde")
+    // The algorithm separator must not keep its numeric suffix as an identifier.
+    .replace(/\bSHA-(?=\d+\b)/gi, "SHA ")
 }
 
 /** A single Enter is a spoken comma; blank lines remain paragraph breaks. */
@@ -101,10 +129,11 @@ function addLineBreakPauses(text: string): string {
  * before number normalization, then the word-level rules run after it.
  */
 export function cleanForSpeech(text: string, language = "pt-BR"): string {
-  const prose = addLineBreakPauses(stripMarkdown(prepareKnownSpeechTerms(text)))
-  const portuguese = !language || language === "auto" || language.toLowerCase().startsWith("pt")
+  const portuguese = isPortuguese(language)
+  const prepared = portuguese ? prepareKnownSpeechTerms(text) : text
+  const prose = addLineBreakPauses(markdownProse(prepared, portuguese))
   if (!portuguese) return normalizeForSpeech(prose, language).trim()
-  return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(prose)), language))
+  return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(expandArchitectures(prose))), language))
 }
 
 function splitLongSentence(sentence: string, maxChars: number): string[] {
@@ -163,16 +192,12 @@ export function splitForSpeech(text: string, maxChars = 320, language = "pt-BR")
   return chunks
 }
 
-function speechLanguage(tts: TtsSettings): string {
-  return tts.libraLanguage && tts.libraLanguage !== "auto" ? tts.libraLanguage : "pt-BR"
-}
-
 export async function synthesize(text: string, tts: TtsSettings, signal?: AbortSignal): Promise<Buffer> {
-  return synthesizePocket([cleanForSpeech(text, speechLanguage(tts))], signal, { engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap })
+  return synthesizePocket([cleanForSpeech(text, tts.libraLanguage ?? "")], signal, { engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap })
 }
 
 export async function streamSpeech(text: string, tts: TtsSettings, write: (chunk: Buffer) => void, signal?: AbortSignal): Promise<void> {
-  await synthesizePocket([cleanForSpeech(text, speechLanguage(tts))], signal, {
+  await synthesizePocket([cleanForSpeech(text, tts.libraLanguage ?? "")], signal, {
     engine: "libra", voice: tts.voice, style: tts.libraStyle, lang: tts.libraLanguage, pace: tts.libraPace, seed: tts.libraSeed, temperature: tts.libraTemperature, gap: tts.libraGap,
     onAudio: (pcm) => { const header = Buffer.alloc(4); header.writeUInt32LE(pcm.length); write(Buffer.concat([header, pcm])) },
   })
