@@ -6,7 +6,6 @@ UV_VERSION="0.13.14"
 PYTHON_VERSION="3.12.12"
 PLUGIN_NAME="opencode-to-speech"
 PLUGIN_SPEC="github:FerOliveira-dev/opencode-to-speech"
-PLUGIN_GIT_URL="https://github.com/FerOliveira-dev/opencode-to-speech.git"
 LEGACY_PLUGIN_NAME="opencode-plugin-voice"
 
 say() {
@@ -18,13 +17,22 @@ fail() {
   exit 1
 }
 
+remove_plugin_spec() {
+  spec=$1
+  output=$("$OPENCODE_BIN" plugin remove "$spec") || return 1
+  case "$output" in
+    *" is not configured") return 0 ;;
+    "") return 0 ;;
+    *) say "$output" ;;
+  esac
+}
+
 usage() {
   cat <<'EOF'
 Uso: curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh
      ou ./setup.sh [--bootstrap-only | --help]
 
-Instala uma revisão Git exata do plugin pelo OpenCode e prepara Node.js, Python, Libra e Whisper.
-O instalador consulta main e passa o SHA completo ao comando opencode plugin add.
+Instala ou atualiza o plugin pelo OpenCode (`opencode plugin add` / `opencode plugin update`) sem fixar hash e prepara Node.js, Python, Libra e Whisper.
 --bootstrap-only instala e valida Node.js e Python, sem baixar modelos.
 EOF
 }
@@ -53,15 +61,10 @@ fi
 if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   OPENCODE_BIN=$(command -v opencode 2>/dev/null || true)
   [ -n "$OPENCODE_BIN" ] || fail "OpenCode não foi encontrado no PATH. Instale o OpenCode e abra um terminal que reconheça o comando opencode."
-  command -v git >/dev/null 2>&1 || fail "Git não encontrado; é necessário para consultar a revisão e instalar o pacote pelo OpenCode."
-  say "Consultando a revisão atual do plugin, sem clonar o projeto."
-  REMOTE_REF=$(git ls-remote "$PLUGIN_GIT_URL" refs/heads/main) || fail "não foi possível consultar a revisão do plugin no GitHub."
-  REVISION=$(printf '%s\n' "$REMOTE_REF" | awk '$2 == "refs/heads/main" {print $1}')
-  [ "${#REVISION}" -eq 40 ] || [ "${#REVISION}" -eq 64 ] || fail "o GitHub não retornou uma revisão completa para main."
-  case "$REVISION" in *[!0-9a-f]*) fail "revisão Git inválida." ;; esac
-  PINNED_SPEC="$PLUGIN_SPEC#$REVISION"
-  say "Instalando a revisão exata do plugin pelo OpenCode: $REVISION"
-  "$OPENCODE_BIN" plugin add "$PINNED_SPEC" || fail "o OpenCode não conseguiu instalar a revisão exata do plugin."
+  command -v git >/dev/null 2>&1 || fail "Git não encontrado; é necessário para preparar o runtime Libra."
+  say "Instalando e atualizando o plugin pelo OpenCode, sem fixar hash no identificador."
+  "$OPENCODE_BIN" plugin add "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu instalar o plugin."
+  "$OPENCODE_BIN" plugin update "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu atualizar o plugin."
 
   DEBUG_PATHS=$("$OPENCODE_BIN" debug paths) || fail "não foi possível consultar os diretórios do OpenCode."
   CACHE_ROOT=$(printf '%s\n' "$DEBUG_PATHS" | sed -n 's/^cache[[:space:]]*//p' | sed -n '1p')
@@ -69,7 +72,7 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   PACKAGE_DIR=""
   for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$PLUGIN_NAME"; do
     [ -f "$candidate/../../package.json" ] || continue
-    grep -Fq "\"$PINNED_SPEC\"" "$candidate/../../package.json" || continue
+    grep -Fq "\"$PLUGIN_SPEC\"" "$candidate/../../package.json" || continue
     [ -f "$candidate/package.json" ] || continue
     [ -f "$candidate/setup.sh" ] || continue
     [ -f "$candidate/tools/voice-setup-cli/install.py" ] || continue
@@ -83,19 +86,18 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
 
   # Remove only superseded entries for this repository, after a valid install.
   # Existing files, models and cached revisions are never deleted here.
-  "$OPENCODE_BIN" plugin remove "$PLUGIN_SPEC" || fail "não foi possível remover a referência antiga do Voice. A revisão nova e os arquivos existentes foram preservados."
   for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$PLUGIN_NAME"; do
     [ -f "$candidate/../../package.json" ] || continue
     OLD_SPEC=$(grep -Eo '"github:FerOliveira-dev/opencode-to-speech#([0-9a-f]{40}|[0-9a-f]{64})"' "$candidate/../../package.json" | tr -d '"' | sed -n '1p')
-    if [ -n "$OLD_SPEC" ] && [ "$OLD_SPEC" != "$PINNED_SPEC" ]; then
-      "$OPENCODE_BIN" plugin remove "$OLD_SPEC" || fail "não foi possível remover uma referência antiga do Voice; os arquivos foram preservados."
+    if [ -n "$OLD_SPEC" ]; then
+      remove_plugin_spec "$OLD_SPEC" || fail "não foi possível remover uma referência antiga do Voice; os arquivos foram preservados."
     fi
   done
   for candidate in "$CACHE_ROOT"/npm/*/*/node_modules/"$LEGACY_PLUGIN_NAME"; do
     [ -f "$candidate/../../package.json" ] || continue
     LEGACY_SPECS=$(grep -Eo '"github:FerOliveira-dev/opencode-plugin-voice(#[0-9a-f]{40}|#[0-9a-f]{64})?"' "$candidate/../../package.json" | tr -d '"' | sort -u)
     for OLD_SPEC in $LEGACY_SPECS; do
-      "$OPENCODE_BIN" plugin remove "$OLD_SPEC" || fail "não foi possível remover uma referência do plugin antigo; os arquivos foram preservados."
+      remove_plugin_spec "$OLD_SPEC" || fail "não foi possível remover uma referência do plugin antigo; os arquivos foram preservados."
     done
   done
 
