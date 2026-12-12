@@ -53,6 +53,10 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   [ -n "$OPENCODE_BIN" ] || fail "OpenCode não foi encontrado no PATH. Instale o OpenCode e abra um terminal que reconheça o comando opencode."
   say "Instalando o plugin no OpenCode: $PLUGIN_SPEC"
   "$OPENCODE_BIN" plugin add "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu instalar o plugin. Confira a versão do OpenCode e a conexão com o GitHub."
+  # On a cold location, plugin update can read the inventory before activation.
+  # models waits for plugin activation without submitting a prompt/model turn.
+  say "Aguardando o OpenCode carregar a configuração do plugin."
+  "$OPENCODE_BIN" models >/dev/null || fail "o OpenCode não conseguiu carregar a configuração; o setup foi interrompido."
   say "Verificando a versão mais recente do instalador pelo OpenCode."
   "$OPENCODE_BIN" plugin update "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu atualizar o plugin; a cópia antiga não será executada."
 

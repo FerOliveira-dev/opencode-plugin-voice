@@ -84,6 +84,7 @@ printf '%s %s %s\\n' "$1" "$2" "$3" >> "$MOCK_LOG"
 case "$1 $2" in
   'plugin add') exit 0 ;;
   'plugin update') exit ${updateFails ? 1 : 0} ;;
+  'models ') exit 0 ;;
   'debug paths') printf 'cache       %s\\n' "$MOCK_CACHE" ;;
   *) exit 2 ;;
 esac
@@ -111,10 +112,9 @@ esac
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MOCK_CACHE: cache, MOCK_LOG: log },
       })
       const calls = readFileSync(log, "utf8").trim().split("\n")
-      assert.deepEqual(calls.slice(0, 2), [
-        "plugin add github:FerOliveira-dev/opencode-plugin-voice",
-        "plugin update github:FerOliveira-dev/opencode-plugin-voice",
-      ])
+      assert.equal(calls[0], "plugin add github:FerOliveira-dev/opencode-plugin-voice")
+      assert.equal(calls[1].trim(), "models")
+      assert.equal(calls[2], "plugin update github:FerOliveira-dev/opencode-plugin-voice")
       if (updateFails) {
         assert.notEqual(result.status, 0)
         assert.doesNotMatch(result.stdout, /HANDOFF/)
