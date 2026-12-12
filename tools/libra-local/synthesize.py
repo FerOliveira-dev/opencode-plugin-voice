@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from leveler import ENABLED as LEVEL_ENABLED, Leveler, level_audio
+
 
 def prepare_text(chunks):
     return " ".join(chunk for chunk in chunks if any(c.isalnum() for c in chunk))
@@ -61,13 +63,14 @@ def main():
         if voice not in model.cfg.voices:
             raise ValueError("Voz Libra inválida")
         style = request.get("style") or None
-        if style is not None and style not in model.styles:
-            raise ValueError("Modo de voz inválido")
         lang = request.get("lang", "pt")
         if lang != "auto" and lang not in model.cfg.languages:
             raise ValueError("Idioma Libra inválido")
         pace = request.get("pace") or None
-        model.cfg.style_text(style, pace)
+        try:
+            model.cfg.style_text(style, pace)
+        except ValueError as error:
+            raise ValueError("Modo de voz inválido") from error
         seed = request.get("seed", 0)
         temperature = request.get("temperature", model.cfg.sampling.temperature)
         gap = request.get("gap", 0.3)
@@ -90,10 +93,12 @@ def main():
                 from streaming import stream_audio
             streamed_bytes = 0
 
-            def emit(audio):
+            leveler = Leveler(model.sample_rate) if LEVEL_ENABLED else None
+
+            def write_audio(audio):
                 nonlocal streamed_bytes
-                if not np.isfinite(audio).all():
-                    raise ValueError("Áudio inválido")
+                if not audio.size:
+                    return  # um frame vazio seria lido pelo plugin como fim do stream
                 pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
                 streamed_bytes += len(pcm)
                 if streamed_bytes > 128 * 1024 * 1024:
@@ -102,13 +107,22 @@ def main():
                 output.write(pcm)
                 output.flush()
 
+            def emit(audio):
+                if not np.isfinite(audio).all():
+                    raise ValueError("Áudio inválido")
+                write_audio(leveler.push(audio) if leveler else np.asarray(audio))
+
             with contextlib.redirect_stdout(sys.stderr):
                 stream_audio(model, text, voice, style, emit, lang=lang, pace=pace, seed=seed, sampling=sampling, gap=gap)
+                if leveler:
+                    write_audio(leveler.flush())
             output.write(b"\x00" * 4)
             output.flush()
             continue
         with contextlib.redirect_stdout(sys.stderr):
             audio = np.zeros(1) if request.get("warm") else np.asarray(model.synthesize(text, voice=voice, lang=lang, style=style, pace=pace, seed=seed, sampling=sampling, gap=gap)).reshape(-1)
+        if LEVEL_ENABLED and not request.get("warm") and audio.size and np.isfinite(audio).all():
+            audio = level_audio(audio, model.sample_rate)
         if not request.get("warm"):
             print("VOICE_DIAGNOSTIC:" + json.dumps({"characters": len(text), "device": device, "total_seconds": time.perf_counter() - started, "audio_seconds": audio.size / model.sample_rate, **timings}), file=sys.stderr, flush=True)
         if not audio.size or not np.isfinite(audio).all() or audio.nbytes > 128 * 1024 * 1024:

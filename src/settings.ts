@@ -4,8 +4,47 @@
 export type SttProvider = "openrouter" | "groq" | "local" | "whisper"
 
 export type TtsEngine = "libra"
-export const LIBRA_STYLES = ["", "warm", "cheerful", "excited", "sad", "frightened", "calm", "serious", "wry", "tender", "whispering", "dramatic", "documentary"] as const
-export type LibraStyle = typeof LIBRA_STYLES[number]
+export const LIBRA_STYLE_OPTIONS = [
+  { value: "", label: "Natural (sem modo)" },
+  { value: "cheerful and upbeat", label: "Alegre e animada" },
+  { value: "bright and happy", label: "Radiante e feliz" },
+  { value: "light and cheerful", label: "Leve e alegre" },
+  { value: "measured documentary narration", label: "Documentário medido" },
+  { value: "clear and informative", label: "Claro e informativo" },
+  { value: "calm, factual narration", label: "Calmo e factual" },
+  { value: "warm and gentle", label: "Acolhedora e gentil" },
+  { value: "soft and kind", label: "Acolhedora suave e gentil" },
+  { value: "gentle, like a bedtime story", label: "Acolhedora como história de dormir" },
+  { value: "excited and energetic", label: "Animada e enérgica" },
+  { value: "thrilled and lively", label: "Animada emocionada e viva" },
+  { value: "bursting with excitement", label: "Animada transbordando de empolgação" },
+  { value: "calm and soothing", label: "Calma e reconfortante" },
+  { value: "relaxed and peaceful", label: "Calma relaxada e tranquila" },
+  { value: "calm and steady", label: "Calma e firme" },
+  { value: "serious and grave", label: "Séria e grave" },
+  { value: "solemn and serious", label: "Séria solene" },
+  { value: "grave and weighty", label: "Séria grave e pesada" },
+  { value: "tender and intimate", label: "Carinhosa e íntima" },
+  { value: "loving and tender", label: "Carinhosa amorosa" },
+  { value: "soft and affectionate", label: "Carinhosa suave e afetuosa" },
+  { value: "dramatic storytelling", label: "Dramática e narrativa" },
+  { value: "animated and theatrical", label: "Dramática teatral" },
+  { value: "vivid, dramatic narration", label: "Dramática vívida" },
+  { value: "wry and amused", label: "Irônica e divertida" },
+  { value: "dry, ironic humor", label: "Irônica de humor seco" },
+  { value: "playfully sarcastic", label: "Irônica brincalhona" },
+  { value: "sad and subdued", label: "Triste e contida" },
+  { value: "sorrowful and quiet", label: "Triste e silenciosa" },
+  { value: "heavy with sadness", label: "Triste e pesada" },
+  { value: "frightened and anxious", label: "Assustada e ansiosa" },
+  { value: "nervous and afraid", label: "Assustada e nervosa" },
+  { value: "fearful, trembling", label: "Assustada e trêmula" },
+  { value: "whispering", label: "Sussurrada" },
+  { value: "hushed, almost whispering", label: "Sussurrada baixa" },
+  { value: "in a soft whisper", label: "Sussurrada suave" },
+] as const
+export type LibraStyle = typeof LIBRA_STYLE_OPTIONS[number]["value"]
+export const LIBRA_STYLES: readonly LibraStyle[] = LIBRA_STYLE_OPTIONS.map((option) => option.value)
 export const LIBRA_VOICES = ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"] as const
 export const LIBRA_LANGUAGES = ["pt", "auto", "en", "de", "fr", "es", "it", "ru", "ja", "ko", "zh", "hi", "pa", "ar", "id", "bn", "ur"] as const
 
@@ -74,10 +113,10 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
     engine: "libra",
     voice: "aliya",
     rate: 1,
-    volume: 80,
+    volume: 90,
     autoSpeak: true,
-    autoSpeakShortcut: "ctrl+shift+a",
-    libraStyle: "cheerful",
+    autoSpeakShortcut: "ctrl+alt+a",
+    libraStyle: "light and cheerful",
     libraLanguage: "pt",
     libraPace: "fast",
     libraSeed: 0,

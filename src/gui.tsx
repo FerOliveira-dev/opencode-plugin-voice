@@ -15,7 +15,7 @@ import { loadSettings, readSettings, saveSettings, setHostContext } from "./gui/
 import { installMessageButtons } from "./gui/message-button"
 import { playerActive, stop, togglePause } from "./gui/player"
 import { createAutoRead, subscribeOpenServers } from "./gui/auto-read"
-import { enqueueReading, readingQueue, cancelReadings, clearReadings, disposeReadings } from "./gui/read-queue"
+import { enqueueReading, readingQueue, cancelReadings, clearReadings, initializeReadings } from "./gui/read-queue"
 import { VoiceSettingsPage } from "./gui/settings-page"
 import css from "./gui.css?inline"
 
@@ -43,6 +43,8 @@ export default Plugin.define({
     },
   },
   setup(ctx) {
+    const cleanupReadings = initializeReadings()
+    onCleanup(cleanupReadings)
     setHostContext(ctx)
     void loadSettings(ctx)
 
@@ -84,7 +86,6 @@ export default Plugin.define({
     })
     onCleanup(() => {
       autoRead.dispose()
-      disposeReadings()
     })
 
     ctx.add(Command, () => ({

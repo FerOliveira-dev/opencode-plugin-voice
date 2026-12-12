@@ -5,7 +5,7 @@ import { fromBase64 } from "./recorder"
 import { MicLevelTest } from "./mic-test"
 import { LocalSetup } from "./local-setup"
 import { loadSettings, readSettings, saveSettings } from "./settings-store"
-import { LIBRA_VOICES, LIBRA_LANGUAGES, type SttProvider, type VoiceSettings, type TtsEngine, type LibraStyle } from "../settings"
+import { LIBRA_VOICES, LIBRA_LANGUAGES, LIBRA_STYLE_OPTIONS, type SttProvider, type VoiceSettings, type TtsEngine, type LibraStyle } from "../settings"
 
 interface ModelInfo {
   id: string
@@ -48,22 +48,6 @@ const temperatureOptions = [
 ]
 
 const engineOptions = [{ value: "libra", label: "Libra TTS (local, offline)" }]
-
-const libraStyleOptions = [
-  { value: "", label: "Natural (sem modo)" },
-  { value: "cheerful", label: "Alegre" },
-  { value: "documentary", label: "Documentário" },
-  { value: "warm", label: "Acolhedora" },
-  { value: "excited", label: "Animada" },
-  { value: "calm", label: "Calma" },
-  { value: "serious", label: "Séria" },
-  { value: "tender", label: "Carinhosa" },
-  { value: "dramatic", label: "Dramática" },
-  { value: "wry", label: "Irônica" },
-  { value: "sad", label: "Triste" },
-  { value: "frightened", label: "Assustada" },
-  { value: "whispering", label: "Sussurrada" },
-]
 
 export function VoiceSettingsPage() {
   const ctx = usePlugin()
@@ -340,8 +324,8 @@ export function VoiceSettingsPage() {
           <ui.SettingsRow title="Voz" description="Oito presets do Libra. Um único modelo residente, com síntese offline e streaming.">
             <ui.Select options={LIBRA_VOICES.map((voice) => ({ value: voice, label: voice[0].toUpperCase() + voice.slice(1) }))} value={t().voice} onChange={(value) => patchTts({ voice: value })} label="Voz Libra TTS" />
           </ui.SettingsRow>
-          <ui.SettingsRow title="Modo da voz" description="Estilo próprio do Libra, sem filtros no áudio. Alegre mantém o ajuste aprovado para a Nina.">
-            <ui.Select options={libraStyleOptions} value={t().libraStyle} onChange={(value) => patchTts({ libraStyle: value as LibraStyle, ...(value ? {} : { libraPace: "" }) })} label="Modo Libra TTS" />
+          <ui.SettingsRow title="Modo da voz" description="Estilo próprio do Libra, sem filtros no áudio. Cada opção usa uma instrução treinada do modelo; as variações mudam o timbre e a entrega.">
+            <ui.Select options={[...LIBRA_STYLE_OPTIONS]} value={t().libraStyle} onChange={(value) => patchTts({ libraStyle: value as LibraStyle, ...(value ? {} : { libraPace: "" }) })} label="Modo Libra TTS" />
           </ui.SettingsRow>
           <ui.SettingsRow title="Idioma" description="Português mantém a normalização PT-BR. Auto usa a detecção do Libra; texto latino é tratado como inglês.">
             <ui.Select options={LIBRA_LANGUAGES.map((value) => ({ value, label: value === "pt" ? "Português (pt)" : value === "auto" ? "Automático" : value }))} value={t().libraLanguage} onChange={(value) => patchTts({ libraLanguage: value })} label="Idioma Libra" />
@@ -367,14 +351,6 @@ export function VoiceSettingsPage() {
         </ui.SettingsRow>
         <ui.SettingsRow title="Auto read-aloud" description="Lê mensagens intermediárias e finais das abas abertas, em uma fila única. Trocar de aba não interrompe a leitura.">
           <ui.Switch checked={t().autoSpeak} onChange={(value) => patchTts({ autoSpeak: value })} label="Auto read-aloud" hideLabel />
-        </ui.SettingsRow>
-        <ui.SettingsRow title="Atalho da leitura automática" description="Ctrl é a tecla Control. Mod é Command no Mac e Ctrl no Windows/Linux. Uma personalização em Settings → Shortcuts tem prioridade sobre esta escolha.">
-          <ui.Select options={withCurrent([
-            { value: "ctrl+shift+a", label: "Ctrl + Shift + A (padrão)" },
-            { value: "ctrl+shift+v", label: "Ctrl + Shift + V" },
-            { value: "mod+alt+a", label: "Command/Ctrl + Alt + A" },
-            { value: "none", label: "Sem atalho" },
-          ], t().autoSpeakShortcut)} value={t().autoSpeakShortcut} onChange={(value) => patchTts({ autoSpeakShortcut: value })} label="Atalho da leitura automática" />
         </ui.SettingsRow>
         <ui.SettingsRow title="Test" description="Listen to a short sample in the current voice.">
           <ui.Button onClick={() => void playSample()} busy={playingSample()}>
