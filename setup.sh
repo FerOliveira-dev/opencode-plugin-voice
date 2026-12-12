@@ -32,7 +32,7 @@ usage() {
 Uso: curl -fsSL https://raw.githubusercontent.com/FerOliveira-dev/opencode-to-speech/main/setup.sh | sh
      ou ./setup.sh [--bootstrap-only | --help]
 
-Instala ou atualiza o plugin pelo OpenCode (`opencode plugin add` / `opencode plugin update`) e prepara Node.js, Python, Libra e Whisper.
+Instala o plugin pelo OpenCode (`opencode plugin add`) e prepara Node.js, Python, Libra e Whisper.
 --bootstrap-only instala e valida Node.js e Python, sem baixar modelos.
 EOF
 }
@@ -62,9 +62,8 @@ if [ "$INSTALLED_PACKAGE" -eq 0 ]; then
   OPENCODE_BIN=$(command -v opencode 2>/dev/null || true)
   [ -n "$OPENCODE_BIN" ] || fail "OpenCode não foi encontrado no PATH. Instale o OpenCode e abra um terminal que reconheça o comando opencode."
   command -v git >/dev/null 2>&1 || fail "Git não encontrado; é necessário para preparar o runtime Libra."
-  say "Instalando e atualizando o plugin pelo OpenCode."
+  say "Instalando o plugin pelo OpenCode."
   "$OPENCODE_BIN" plugin add "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu instalar o plugin."
-  "$OPENCODE_BIN" plugin update "$PLUGIN_SPEC" || fail "o OpenCode não conseguiu atualizar o plugin."
 
   DEBUG_PATHS=$("$OPENCODE_BIN" debug paths) || fail "não foi possível consultar os diretórios do OpenCode."
   CACHE_ROOT=$(printf '%s\n' "$DEBUG_PATHS" | sed -n 's/^cache[[:space:]]*//p' | sed -n '1p')

@@ -85,7 +85,6 @@ if [ -n "$3" ]; then printf ' %s' "$3" >> "$MOCK_LOG"; fi
 printf '\\n' >> "$MOCK_LOG"
 case "$1 $2" in
   'plugin add') exit 0 ;;
-  'plugin update') exit 0 ;;
   'plugin remove')
     if ${cleanupFails ? '[ "$3" = "github:FerOliveira-dev/opencode-to-speech#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ]' : 'false'}; then exit 1; fi
     case "$3" in
@@ -127,20 +126,19 @@ esac
       })
       const calls = readFileSync(log, "utf8").trim().split("\n")
       assert.equal(calls[0], "plugin add github:FerOliveira-dev/opencode-to-speech")
-      assert.equal(calls[1], "plugin update github:FerOliveira-dev/opencode-to-speech")
-      assert.equal(calls[2], "debug paths")
+      assert.equal(calls[1], "debug paths")
       if (cleanupFails) {
-        assert.equal(calls.length, 5, calls.join("\n"))
+        assert.equal(calls.length, 4, calls.join("\n"))
         assert.notEqual(result.status, 0)
         assert.doesNotMatch(result.stdout, /HANDOFF/)
       } else {
-        assert.deepEqual(calls.slice(3).sort(), [
+        assert.deepEqual(calls.slice(2).sort(), [
           "plugin remove github:FerOliveira-dev/opencode-to-speech#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           `plugin remove github:FerOliveira-dev/opencode-to-speech#${"b".repeat(64)}`,
           "plugin remove github:FerOliveira-dev/opencode-plugin-voice",
           `plugin remove github:FerOliveira-dev/opencode-plugin-voice#${"c".repeat(40)}`,
         ].sort())
-        assert.equal(calls.length, 7)
+        assert.equal(calls.length, 6)
         assert.equal(result.status, 0, result.stderr)
         assert.doesNotMatch(result.stdout, /is not configured/)
         assert.ok(result.stdout.includes(`HANDOFF ${newest}/setup.sh --installed-bootstrap-only`), result.stdout)
