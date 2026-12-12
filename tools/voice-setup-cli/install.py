@@ -22,9 +22,8 @@ from pathlib import Path
 LIBRA_REVISION = "2642632179db91866041ba1a90d0988705217a09"
 MODEL_RELEASE_TAG = "voice-models-v1"
 MODEL_RELEASE_URL = f"https://github.com/FerOliveira-dev/opencode-to-speech/releases/download/{MODEL_RELEASE_TAG}"
-LEGACY_MODEL_RELEASE_URL = f"https://github.com/FerOliveira-dev/opencode-plugin-voice/releases/download/{MODEL_RELEASE_TAG}"
-MODEL_MANIFEST_URL = f"{MODEL_RELEASE_URL}/manifest.json"
-MODEL_MANIFEST_SHA256 = "a767741faffd672c2f83addba8fbb6256b3985644f03b7084f734d08f39ad13f"
+MODEL_MANIFEST_SHA256 = "b5ed122af1fef34bdec9e9151ed400ff61c7fe8e55e1f386285f64b7fb03f95b"
+MODEL_MANIFEST_URL = f"{MODEL_RELEASE_URL}/manifest.json?sha256={MODEL_MANIFEST_SHA256}"
 MODEL_MANIFEST_MAX_BYTES = 64 * 1024
 LIBRA_SOURCE_FILES = ("__init__.py", "api.py", "config.py", "frontend.py", "prompt.py")
 LIBRA_MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors", "codec.safetensors",
@@ -91,9 +90,8 @@ def download_model_assets(component, destination, names):
         digest = asset.get("sha256")
         size = asset.get("bytes")
         expected_url = f"{MODEL_RELEASE_URL}/{asset_name}" if isinstance(asset_name, str) else ""
-        legacy_url = f"{LEGACY_MODEL_RELEASE_URL}/{asset_name}" if isinstance(asset_name, str) else ""
         if (not asset_name or Path(asset_name).name != asset_name or not re.fullmatch(r"[A-Za-z0-9._-]+", asset_name)
-                or asset_name != Path(name).name or asset.get("download_url") not in (expected_url, legacy_url)
+                or asset_name != Path(name).name or asset.get("download_url") != expected_url
                 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
                 or type(size) is not int or size <= 0):
             raise ValueError(f"Entrada inválida no manifesto de modelos: {manifest_path}")

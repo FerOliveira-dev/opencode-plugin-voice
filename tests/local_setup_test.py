@@ -135,29 +135,28 @@ class InstallerTest(unittest.TestCase):
             self.assertTrue((source / "libra_tts/config.py").exists())
 
     def test_libra_model_files_use_release_manifest_and_versioned_github_urls(self):
-        for manifest_release_url in (installer.MODEL_RELEASE_URL, installer.LEGACY_MODEL_RELEASE_URL):
-            with tempfile.TemporaryDirectory() as directory:
-                base = Path(directory)
-                manifest_assets = []
-                for name in installer.LIBRA_MODEL_FILES:
-                    content = b"synthetic " + name.encode()
-                    asset_name = Path(name).name
-                    manifest_assets.append({
-                        "path": f"libra/{name}",
-                        "asset": asset_name,
-                        "bytes": len(content),
-                        "sha256": hashlib.sha256(content).hexdigest(),
-                        "download_url": f"{manifest_release_url}/{asset_name}",
-                    })
-                manifest = {"release": installer.MODEL_RELEASE_TAG, "assets": manifest_assets}
-                target = base / "libra-tts/model"
-                with patch.object(installer, "load_model_manifest", return_value=manifest), patch.object(installer, "verified_download") as download:
-                    installer.prepare_libra_model(base / "libra-tts")
-                self.assertEqual(download.call_count, len(installer.LIBRA_MODEL_FILES))
-                for name, call in zip(installer.LIBRA_MODEL_FILES, download.call_args_list):
-                    args = call.args
-                    self.assertEqual(args[0], f"{installer.MODEL_RELEASE_URL}/{Path(name).name}")
-                    self.assertEqual(args[1], target / name)
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            manifest_assets = []
+            for name in installer.LIBRA_MODEL_FILES:
+                content = b"synthetic " + name.encode()
+                asset_name = Path(name).name
+                manifest_assets.append({
+                    "path": f"libra/{name}",
+                    "asset": asset_name,
+                    "bytes": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                    "download_url": f"{installer.MODEL_RELEASE_URL}/{asset_name}",
+                })
+            manifest = {"release": installer.MODEL_RELEASE_TAG, "assets": manifest_assets}
+            target = base / "libra-tts/model"
+            with patch.object(installer, "load_model_manifest", return_value=manifest), patch.object(installer, "verified_download") as download:
+                installer.prepare_libra_model(base / "libra-tts")
+            self.assertEqual(download.call_count, len(installer.LIBRA_MODEL_FILES))
+            for name, call in zip(installer.LIBRA_MODEL_FILES, download.call_args_list):
+                args = call.args
+                self.assertEqual(args[0], f"{installer.MODEL_RELEASE_URL}/{Path(name).name}")
+                self.assertEqual(args[1], target / name)
 
     def test_manifest_digest_is_pinned_before_entries_are_used(self):
         data = json.dumps({"release": installer.MODEL_RELEASE_TAG, "assets": []}).encode()
