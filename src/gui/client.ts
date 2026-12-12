@@ -53,8 +53,8 @@ export function speak(
   }>
 }
 
-export function speakPrepare(ctx: Context, text: string): Promise<{ id: string; url: string }> {
-  return ctx.client.rpc(Voice).speakPrepare({ text }) as Promise<{ id: string; url: string }>
+export function speakPrepare(ctx: Context, text: string, signal?: AbortSignal): Promise<{ id: string; url: string }> {
+  return ctx.client.rpc(Voice).speakPrepare({ text }, signal ? { signal } : undefined) as Promise<{ id: string; url: string }>
 }
 
 export function speakCancel(ctx: Context, id: string): Promise<unknown> {

@@ -390,6 +390,9 @@ export default Plugin.define({
         if (!entry.started) entry.finish()
       }
       streams.clear()
+      // `close()` waits for open responses; a reload must cut them so the
+      // client's reader ends instead of leaving the read button stuck.
+      server.closeAllConnections?.()
     }
   },
 })

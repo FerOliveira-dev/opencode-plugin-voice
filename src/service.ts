@@ -14,10 +14,19 @@ export async function saveSettings(ctx: Ctx, settings: VoiceSettings): Promise<v
   await ctx.storage.set(SETTINGS_KEY, normalizeSettings(settings) as never)
 }
 
-interface MessageLite {
+export interface MessageLite {
   id: string
   type?: string
   content?: readonly { type?: string; text?: string }[]
+}
+
+/** Text part of one message, addressed by the timeline's `<message>:text:<ordinal>` id. */
+export function selectedMessageText(message: MessageLite | undefined, partID: string): { messageID: string; text: string } | undefined {
+  const match = /^(.*):text:(\d+)$/.exec(partID)
+  if (!match || !message || message.id !== match[1] || message.type !== "assistant") return undefined
+  const content = message.content?.filter((part) => part.type === "text")[Number(match[2])]
+  if (!content?.text?.trim()) return undefined
+  return { messageID: message.id, text: content.text }
 }
 
 /** Newest assistant message that has readable text. */
@@ -38,8 +47,5 @@ export function lastAssistantText(messages: readonly MessageLite[]): { messageID
 export function selectedAssistantText(messages: readonly MessageLite[], partID: string): { messageID: string; text: string } | undefined {
   const match = /^(.*):text:(\d+)$/.exec(partID)
   if (!match) return undefined
-  const message = messages.find((entry) => entry.id === match[1] && entry.type === "assistant")
-  const content = message?.content?.filter((part) => part.type === "text")[Number(match[2])]
-  if (!message || !content?.text?.trim()) return undefined
-  return { messageID: message.id, text: content.text }
+  return selectedMessageText(messages.find((entry) => entry.id === match[1]), partID)
 }

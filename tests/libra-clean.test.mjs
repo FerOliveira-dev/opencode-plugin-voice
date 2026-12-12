@@ -11,8 +11,8 @@ test("tables are layout, never speech, with or without outer pipes", () => {
   const piped = "Resumo:\n\n| Arquivo | Status |\n|---|---|\n| src/a.ts | ok |\n| src/b.ts | falhou |\n\nFim."
   const bare = "Resumo:\n\nArquivo | Status\n--- | ---\na.ts | ok\nb.ts | falhou\n\nFim."
   for (const input of [piped, bare]) {
-    assert.equal(cleanForSpeech(input), "Resumo:\n\nFim.")
-    assert.deepEqual(splitForSpeech(input), ["Resumo:", "Fim."])
+    assert.equal(cleanForSpeech(input), "Resumo.\n\nFim.")
+    assert.deepEqual(splitForSpeech(input), ["Resumo.", "Fim."])
   }
 })
 
@@ -23,9 +23,9 @@ test("fenced code blocks are layout, never speech", () => {
 
 test("Markdown structure becomes Portuguese prose, not English labels", () => {
   assert.equal(stripMarkdown("## Título\n\n**Negrito** e *itálico*."), "Título\n\nNegrito e itálico.")
-  assert.equal(cleanForSpeech("## Título\n\n**Negrito** e *itálico*."), "Título\n\nNegrito e itálico.")
+  assert.equal(cleanForSpeech("## Título\n\n**Negrito** e *itálico*."), "Título.\n\nNegrito e itálico.")
   assert.equal(cleanForSpeech("Veja [docs](https://example.com)."), "Veja docs.")
-  assert.equal(cleanForSpeech("1. Build\n2. Test"), "bíld\n\nTest")
+  assert.equal(cleanForSpeech("1. Build\n2. Test"), "bíld.\n\nTest")
   for (const output of [
     cleanForSpeech("## Título\n\n**Negrito** e *itálico*."),
     cleanForSpeech("1. Build\n2. Test"),
@@ -68,10 +68,14 @@ test("splitForSpeech keeps paragraphs separate and drops table/code", () => {
   )
 })
 
-test("single line breaks become comma pauses without duplicating punctuation", () => {
-  assert.equal(cleanForSpeech("Primeira linha\nsegunda linha."), "Primeira linha,\nsegunda linha.")
+test("line breaks become full stops without duplicating punctuation", () => {
+  assert.equal(cleanForSpeech("Primeira linha\nsegunda linha."), "Primeira linha.\nsegunda linha.")
   assert.equal(cleanForSpeech("Primeira frase.\nSegunda frase."), "Primeira frase.\nSegunda frase.")
-  assert.deepEqual(splitForSpeech("Primeira linha\nsegunda linha."), ["Primeira linha,", "segunda linha."])
+  assert.equal(cleanForSpeech("Primeira linha,\nsegunda linha."), "Primeira linha.\nsegunda linha.")
+  assert.equal(cleanForSpeech("Primeira linha;\nsegunda linha."), "Primeira linha.\nsegunda linha.")
+  assert.equal(cleanForSpeech("Resumo:\nFim."), "Resumo.\nFim.")
+  assert.equal(cleanForSpeech("Primeira linha\n\nsegunda linha."), "Primeira linha.\n\nsegunda linha.")
+  assert.deepEqual(splitForSpeech("Primeira linha\nsegunda linha."), ["Primeira linha.", "segunda linha."])
 })
 
 test("hexadecimal hashes in inline code are spelled before number normalization", () => {
@@ -136,7 +140,7 @@ test("published setup reply expands the SHA number without changing existing pro
   const text = "**Integrado e publicado**, no commit `9a29792`.\n\nAgora o setup baixa o Whisper pronto, verifica o SHA-256 e testa a GPU antes de ativá-lo. **Não compila nem exige CUDA Toolkit.** Também mostra porcentagem, tamanho e velocidade dos downloads."
   assert.equal(
     cleanForSpeech(text),
-    "Integrado e publicado, no co mit nove, a, dois, nove, sete, nove, dois.\n\nAgora o sé tâp baixa o Whisper pronto, verifica o chá duzentos e cinquenta e seis e testa a gê pê u antes de ativá-lo. Não compila nem exige CUDA tôlquite. Também mostra porcentagem, tamanho e velocidade dos downloads.",
+    "Integrado e publicado, no co mit nove, a, dois, nove, sete, nove, dois.\n\nAgora o sé tâp baixa o Whisper pronto, verifica o chá duzentos e cinquenta e seis e testa a gêpêu antes de ativá-lo. Não compila nem exige CUDA tôlquite. Também mostra porcentagem, tamanho e velocidade dos downloads.",
   )
   const chunks = splitForSpeech(text)
   for (const chunk of chunks) assert.equal(cleanForSpeech(chunk), chunk)
@@ -194,6 +198,13 @@ test("Portuguese corrections require an explicitly Portuguese language", () => {
     assert.equal(cleanForSpeech(text, language), expected, language)
     assert.deepEqual(splitForSpeech(text, 320, language), [expected], language)
   }
+})
+
+test("Apple nomenclature reaches the speech pipeline without undefined", () => {
+  assert.equal(cleanForSpeech("Rosetta 2 no M1"), "rozêta dois no éme um")
+  assert.equal(cleanForSpeech("O MacBook usa Apple Silicon, macOS e SwiftUI."), "O méqui búqui usa Épou sílicom, méqui ôés e suífti iu ái.")
+  assert.equal(cleanForSpeech("A IA respondeu."), "A i á respondeu.")
+  assert.doesNotMatch(cleanForSpeech("IA, ID e iOS"), /undefined/)
 })
 
 test("other languages never receive manual Portuguese pronunciation or preprocessing", () => {

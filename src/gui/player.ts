@@ -1,6 +1,7 @@
 import { createSignal, createEffect } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
 import { speak, speakPlan, speakPrepare, speakCancel, debugLog } from "./client"
+import { withDeadline } from "./deadline"
 import { fromBase64 } from "./recorder"
 import { readSettings } from "./settings-store"
 import { playbackHold } from "./reading-hold"
@@ -261,7 +262,12 @@ async function generateAndPlay(ctx: Context, gen: number, trimmed: string, signa
     // Streaming first: playback starts as soon as the first bytes arrive.
     let streamed = false
     try {
-      const prepared = await speakPrepare(ctx, trimmed)
+      const prepared = await withDeadline(
+        (requestSignal) => speakPrepare(ctx, trimmed, requestSignal),
+        20_000,
+        "A preparação da leitura não respondeu. Tente novamente.",
+        signal,
+      )
       if (gen !== generation) {
         void speakCancel(ctx, prepared.id)
         return

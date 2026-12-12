@@ -36,6 +36,21 @@ const STORAGE_UNITS: Record<string, [string, string]> = {
   Pb: ["petabit", "petabits"],
   B: ["byte", "bytes"],
   b: ["bit", "bits"],
+  TFLOPs: ["teraflops", "teraflops"],
+  GFlops: ["gigaflops", "gigaflops"],
+  MFlops: ["megaflops", "megaflops"],
+  kFlops: ["kiloflops", "kiloflops"],
+  FLOPs: ["flops", "flops"],
+  TFLOP: ["teraflop", "teraflop"],
+  GFLOP: ["gigaflop", "gigaflop"],
+  MFLOP: ["megaflop", "megaflop"],
+  kFLOP: ["kiloflop", "kiloflop"],
+  FLOP: ["flop", "flop"],
+  GbE: ["gigabit por segundo", "gigabits por segundo"],
+  MbE: ["megabit por segundo", "megabits por segundo"],
+  kbE: ["kilobit por segundo", "kilobits por segundo"],
+  bE: ["bit por segundo", "bits por segundo"],
+  Bps: ["byte por segundo", "bytes por segundo"],
 }
 
 const DURATIONS: Record<string, [string, string]> = {
@@ -93,69 +108,109 @@ export function expandUnits(text: string, options: SpeechRuleOptions = {}): stri
   return out
 }
 
-const OPERATORS: [RegExp, string][] = [
-  [/!==/g, " diferente de "],
-  [/!=/g, " diferente de "],
-  [/<=/g, " menor ou igual a "],
-  [/>=/g, " maior ou igual a "],
-]
+const OPERATOR_SPEECH: Record<string, string> = {
+  "!==": " diferente de ",
+  "!=": " diferente de ",
+  "<=": " menor ou igual a ",
+  ">=": " maior ou igual a ",
+}
 
-const DOMAIN_TERMS: [RegExp, string][] = [
-  [/([\p{L}\p{N}])\.venv\b/giu, "$1 venvi"],
-  [/(?<![\w])\.venv\b/gi, "venvi"],
-  [/\bCMake\s*\+\s*/gi, "cê mêique mais "],
-  [/\bCMake\b/gi, "cê mêique"],
-  [/\bPyTorch\b/gi, "paitórti"],
-  [/\bGitHub\b/gi, "guitirrâbe"],
-  [/\bgit\b/gi, "guiti"],
-  [/\bmodel\b/gi, "mó dêl"],
-  [/\bcodec\b/gi, "códec"],
-  [/\btokenizer\b/gi, "toquenáizer"],
-  [/\btoolkit\b/gi, "tôlquite"],
-  [/\btypecheck\b/gi, "táipe tchék"],
-  [/\bsetup\b/gi, "sé tâp"],
-  [/\bSHA\b/gi, "chá"],
-  [/\bggml\b/gi, "gê gê eme éle"],
-  [/\bq5\b/gi, "quê cinco"],
-  [/\blarge\b/gi, "lárdji"],
-  [/\bPython\b/gi, "páitom"],
-  [/\bR2\b/gi, "érre dois"],
-  [/\bHugging Face\b/gi, "Râguim Feice"],
-  [/\bReleases\b/gi, "rilíssis"],
-  [/\bvenv\b/gi, "venvi"],
-  [/\.cpp\b/gi, " cê pê pê"],
-  [/\bcpp\b/gi, "cê pê pê"],
-  [/(?<![\w])C\+\+(?![\w])/gi, "cê mais mais"],
-  [/\bmain\b/gi, "mêin"],
-  [/\binternal\b/gi, "intârnal"],
-  [/\bContestation\b/g, "contêsteichan"],
-  [/\bPHPStan\b/g, "pê agá pê stén"],
-]
+const operatorPattern = /!==|!=|<=|>=/g
 
-/** Curated hints for the Portuguese frontend. Not translations, not IPA. */
-const PRONUNCIATION: Record<string, string> = {
+/**
+ * Every curated pronunciation lives here: acronyms, domain terms and developer
+ * vocabulary. Keys are matched as whole words, so `header` never matches
+ * inside `headers`. `EXACT_CASE` lists keys that must match only in the stored
+ * casing; the rest are case-insensitive.
+ */
+const SPOKEN_WORDS = {
   PR: "pê érre",
   MED: "méd",
   NSU: "ene ésse u",
   E2E: "é dois é",
   GMUD: "gê múdi",
-  CPU: "cê pê u",
-  GPU: "gê pê u",
+  GMUDs: "gê múdis",
+  CPU: "cêpêu",
+  CPUs: "cêpêus",
+  GPU: "gêpêu",
+  GPUs: "gêpêus",
+  SSD: "éssêssêdê",
+  SSDs: "éssêssêdês",
+  HDD: "hêdêdê",
+  HDDs: "hêdêdês",
   WAV: "uêiv",
-  RPC: "érre pê cê",
+  RPC: "érrepêcê",
   src: "sórs",
   ID: "i dê",
   IDs: "i dês",
+  AI: "êi ái",
+  IA: "i á",
   DICT: "díquiti",
   CANCELLED: "kânsseld",
   CANCELED: "kânsseld",
   CREATED: "criêitid",
   REFUNDING: "rifândin",
   COMPLETED: "complítid",
-}
 
-/** ~70 developer terms that the Portuguese frontend mispronounces. */
-const DEVELOPER_WORDS: Record<string, string> = {
+  CMake: "cê mêique",
+  PyTorch: "paitórti",
+  GitHub: "guitirrâbe",
+  git: "guiti",
+  model: "mó dêl",
+  codec: "códec",
+  tokenizer: "toquenáizer",
+  toolkit: "tôlquite",
+  typecheck: "táipe tchék",
+  setup: "sé tâp",
+  SHA: "chá",
+  ggml: "gê gê eme éle",
+  q5: "quê cinco",
+  large: "lárdji",
+  Python: "páitom",
+  R2: "érre dois",
+  "Hugging Face": "Râguim Feice",
+  Releases: "rilíssis",
+  venv: "venvi",
+  cpp: "cê pê pê",
+  main: "mêin",
+  internal: "intârnal",
+  Contestation: "contêsteichan",
+  PHPStan: "pê agá pê stén",
+  cores: "córs",
+  Node: "Nôde",
+  "Node.js": "Nôde",
+  NVIDIA: "ênevídia",
+
+  // Apple nomenclature: devices, chips, systems and developer tools.
+  Apple: "Épou",
+  Mac: "méqui",
+  MacBook: "méqui búqui",
+  iMac: "ai méqui",
+  iPhone: "aifôun",
+  iPad: "aipédi",
+  "Apple Watch": "Épou uótch",
+  "Apple Silicon": "Épou sílicom",
+  AirPods: "ér póds",
+  "Vision Pro": "víjan pró",
+  M1: "éme um",
+  M2: "éme dois",
+  M3: "éme três",
+  M4: "éme quatro",
+  iOS: "ái óés",
+  iPadOS: "aipédi ôés",
+  macOS: "méqui ôés",
+  watchOS: "uótch ôés",
+  tvOS: "tivi ôés",
+  visionOS: "víjan ôés",
+  Darwin: "dárvin",
+  Rosetta: "rozêta",
+  Swift: "suífti",
+  SwiftUI: "suífti iu ái",
+  Xcode: "équiz côud",
+  "Objective-C": "obdjétivi cê",
+  "App Store": "ép stór",
+  TestFlight: "téstiflait",
+
   credit: "cré-di-ti", debit: "débit",
   code: "côud", title: "táitol", detail: "ditêil", details: "ditêils",
   sync: "sínc", draft: "dráft", lint: "línt", deploy: "diplói",
@@ -173,17 +228,116 @@ const DEVELOPER_WORDS: Record<string, string> = {
   framework: "frêimuârc", backend: "béquénd", frontend: "frânténd",
   rollback: "rôlbéc", fallback: "fólbéc", feature: "fítcher",
   flag: "flég", log: "lóg", logs: "lógs", docker: "dóquer",
+  core: "cór", kernel: "kérnel", module: "módjul", plugin: "plâguin",
+} satisfies Record<string, string>
+
+const EXACT_CASE = new Set<keyof typeof SPOKEN_WORDS>([
+  "PR", "MED", "NSU", "E2E", "GMUD", "CPU", "GPU", "WAV", "RPC", "src",
+  "ID", "IDs", "DICT", "CANCELLED", "CANCELED", "CREATED",
+  "REFUNDING", "COMPLETED",
+  // `Mac` is a product; `MAC` is the network address and must stay an acronym.
+  "Mac",
+  // Kept case-sensitive as before the table was unified, so ordinary
+  // Portuguese words such as `cores` keep their normal pronunciation.
+  "Contestation", "PHPStan", "cores",
+])
+
+interface SpokenTerm {
+  source: string
+  spoken: string
 }
 
-const LETTER_NAMES: Record<string, string> = Object.fromEntries(
+interface SpokenTable {
+  pattern: RegExp
+  terms: Map<string, SpokenTerm>
+}
+
+/** Needs the digits untouched, so it runs before number normalization. */
+const BEFORE_PATTERNS: SpokenTerm[] = [
+  { source: String.raw`\bSHA-(?=\d+\b)`, spoken: "SHA " },
+]
+
+/** Patterns that must win over the plain word with the same prefix. */
+const AFTER_PATTERNS: SpokenTerm[] = [
+  { source: String.raw`\.venv\b`, spoken: " venvi" },
+  { source: String.raw`\bCMake\s*\+\s*`, spoken: "cê mêique mais " },
+  { source: String.raw`\.cpp\b`, spoken: " cê pê pê" },
+  { source: String.raw`(?<![\w])C\+\+(?![\w])`, spoken: "cê mais mais" },
+]
+
+/**
+ * One pass per table. Alternatives are ordered from the most specific to the
+ * most general, so `Node.js` wins over `Node` and `.venv` over plain `venv`
+ * without a second scan.
+ */
+function compileTerms(terms: SpokenTerm[], flags: string): SpokenTable {
+  const source = terms.map((term, index) => `(?<t${index}>${term.source})`).join("|")
+  return {
+    pattern: new RegExp(source, flags),
+    terms: new Map(terms.map((term, index) => [`t${index}`, term])),
+  }
+}
+
+function applyTerms(text: string, table: SpokenTable): string {
+  return text.replace(table.pattern, (match: string, ...rest: unknown[]) => {
+    const groups = rest[rest.length - 1] as Record<string, string | undefined>
+    for (const [name, term] of table.terms) if (groups[name] !== undefined) return term.spoken ?? match
+    return match
+  })
+}
+
+function spokenWord(key: keyof typeof SPOKEN_WORDS): SpokenTerm {
+  return { source: String.raw`(?<![\w])${escapeRegExp(key)}(?![\w])`, spoken: SPOKEN_WORDS[key] }
+}
+
+const caseSensitiveWords = [...EXACT_CASE]
+  .sort((a, b) => b.length - a.length)
+  .map(spokenWord)
+
+const caseInsensitiveWords = (Object.keys(SPOKEN_WORDS) as (keyof typeof SPOKEN_WORDS)[])
+  .filter((key) => !EXACT_CASE.has(key))
+  .sort((a, b) => b.length - a.length)
+  .map(spokenWord)
+
+const BEFORE_NORMALIZATION = compileTerms(BEFORE_PATTERNS, "gi")
+const AFTER_NORMALIZATION = compileTerms([...AFTER_PATTERNS, ...caseInsensitiveWords], "gi")
+const AFTER_NORMALIZATION_EXACT = compileTerms(caseSensitiveWords, "g")
+
+/** Spoken letter names, shared by acronyms, architectures and hashes. */
+export const LETTER_NAMES: Record<string, string> = Object.fromEntries(
   [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter, index) => [
     letter,
-    ["a", "bê", "cê", "dê", "e", "éfe", "gê", "agá", "i", "jota", "cá", "éle", "ême", "êne", "o", "pê", "quê", "érre", "ésse", "tê", "u", "vê", "dáblio", "chiz", "ípsilon", "zê"][index],
+    ["a", "bê", "cê", "dê", "ê", "éfe", "gê", "agá", "i", "jota", "cá", "éle", "ême", "êne", "o", "pê", "quê", "érre", "ésse", "tê", "u", "vê", "dáblio", "chiz", "ípsilon", "zê"][index],
   ]),
 )
 
+/** Spoken digits, shared by hash spelling in the TTS entry point. */
+export const DIGIT_NAMES: Record<string, string> = {
+  "0": "zero", "1": "um", "2": "dois", "3": "três", "4": "quatro",
+  "5": "cinco", "6": "seis", "7": "sete", "8": "oito", "9": "nove",
+}
+
+/** Spoken name for one letter or digit. */
+export function speakCharacter(character: string): string {
+  return DIGIT_NAMES[character] ?? LETTER_NAMES[character.toUpperCase()] ?? character
+}
+
+/** Single spelling routine for acronyms, architectures and hashes. */
+export function spellLetters(text: string): string {
+  return [...text].map(speakCharacter).join(" ")
+}
+
 // Recognize architecture names, not arbitrary identifiers or parts of paths.
 const architecturePattern = /(?<![\p{L}\p{N}_/\\.-])(?:x86(?:[_-](?:32|64))?|x(?:32|64)|amd64|i[3-6]86|ia[_-]?(?:32|64)|aarch(?:32|64)|arm(?:32|64|v[4-9](?:\.\d+)?[larm]?|hf|el)?|risc(?:[-_]?v(?:32|64|128)?)?|mips(?:32|64)?(?:el|le)?|(?:powerpc|ppc)(?:32|64)?(?:le|el)?|s390x?|sparc(?:32|64)?|loongarch(?:32|64)?)(?![\p{L}\p{N}_/\\-]|\.[\p{L}\p{N}])/giu
+
+/** Word parts that are names, not initials, inside an architecture. */
+const ARCHITECTURE_WORDS: Record<string, string> = {
+  powerpc: "Power pê cê",
+  aarch: "a Arch",
+  loongarch: "LoongArch",
+  risc: "rísqui",
+  riscv: "rísqui vê",
+}
 
 /** Spell architecture initials, preserving word parts and numeric groups. */
 export function expandArchitectures(text: string): string {
@@ -192,12 +346,7 @@ export function expandArchitectures(text: string): string {
     return parts.map((part) => {
       if (part === ".") return "ponto"
       if (part === "," || /^\d+$/.test(part)) return part
-      if (part.toLowerCase() === "powerpc") return "Power pê cê"
-      if (part.toLowerCase() === "aarch") return "a Arch"
-      if (part.toLowerCase() === "loongarch") return "LoongArch"
-      if (part.toLowerCase() === "risc") return "rísqui"
-      if (part.toLowerCase() === "riscv") return "rísqui vê"
-      return [...part.toUpperCase()].map((letter) => letter === "E" ? "ê" : LETTER_NAMES[letter]).join(" ")
+      return ARCHITECTURE_WORDS[part.toLowerCase()] ?? spellLetters(part)
     }).join(" ").replace(/ +,/g, ",")
   })
 }
@@ -210,7 +359,7 @@ const UPPERCASE_WORDS = new Set([
   "FAILED", "ERROR", "SUCCESS", "OPEN", "CLOSED", "DONE", "READY", "RUNNING",
   "ACTIVE", "INACTIVE", "APPROVED", "REJECTED", "REFUNDED", "EXTERNAL",
   "STATUS", "TRUE", "FALSE", "NULL", "SELECT", "INSERT", "UPDATE", "FROM", "WHERE",
-  "PARA", "COM", "SEM", "TESTE", "TESTES", "CODIGO", "LOCAL", "BASE", "OK",
+  "PARA", "COM", "SEM", "TESTE", "TESTES", "CODIGO", "LOCAL", "BASE", "OK", "RAM",
 ])
 
 const HTTP_STATUS_DIGITS = ["um", "dois", "três", "quatro", "cinco"]
@@ -219,11 +368,19 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-function replaceWords(text: string, words: Record<string, string>, flags: string): string {
-  const keys = Object.keys(words).sort((a, b) => b.length - a.length)
-  const pattern = new RegExp(String.raw`(?<![\w])(${keys.map(escapeRegExp).join("|")})(?![\w])`, `${flags}g`)
-  const lower = flags.includes("i") ? Object.fromEntries(Object.entries(words).map(([key, value]) => [key.toLowerCase(), value])) : words
-  return text.replace(pattern, (match) => lower[match] ?? lower[match.toLowerCase()] ?? match)
+/** Collapses the whitespace left behind by the rewrites above. */
+function tidySpacing(text: string): string {
+  return text
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/ +([,.;:!?])/g, "$1")
+    .replace(/([,;:])\s*(?=[,.;:!?])/g, "")
+    .trim()
+}
+
+const WEB_TERMS: Record<string, string> = {
+  HTTPS: "agá tê tê pê ésse",
+  HTTP: "agá tê tê pê",
 }
 
 /**
@@ -284,21 +441,16 @@ function spokenSymbol(core: string): string {
  * never receives `/`, `\`, `-`, `_` or file extensions.
  */
 export function expandSymbols(text: string): string {
-  return text
-    .replace(/\S+/g, (token) => {
+  return tidySpacing(
+    text.replace(/\S+/g, (token) => {
       if (!isSymbol(token)) return token
       const lead = token.match(LEAD_PUNCTUATION)?.[0] ?? ""
       const trail = token.match(TRAIL_PUNCTUATION)?.[0] ?? ""
       const core = token.slice(lead.length, token.length - trail.length)
       const spoken = spokenSymbol(core)
       return spoken ? `${lead}${spoken}${trail}` : ""
-    })
-    .replace(/[ \t]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/ +([,.;:!?])/g, "$1")
-    .replace(/([,;:])\s*(?=[,.;:!?])/g, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim()
+    }),
+  )
 }
 
 /** Protects identifier-like tokens so word rules never touch them. */
@@ -317,30 +469,31 @@ function withSymbolsProtected(text: string, run: (input: string) => string): str
  * Word-level rules that only make sense after numbers became words.
  * Identifiers, paths and file names are masked for the whole pass.
  */
+export function applyBeforeNormalization(text: string): string {
+  return applyTerms(text, BEFORE_NORMALIZATION)
+}
+
 export function applySpeechRules(text: string, options: SpeechRuleOptions = {}): string {
   return withSymbolsProtected(text, (input) => {
     let out = input
 
-    for (const [pattern, replacement] of OPERATORS) out = out.replace(pattern, replacement)
+    out = out.replace(operatorPattern, (operator) => OPERATOR_SPEECH[operator])
     out = out.replace(/(?<![\w])x(?=\s*=\s)/g, "xis")
     out = out.replace(/(?<![=!<>])=(?!=)/g, " igual a ")
 
-    out = out.replace(/\bHTTPS\b/g, "agá tê tê pê ésse")
-    out = out.replace(/\bHTTP\b/g, "agá tê tê pê")
+    out = out.replace(/\bHTTPS?\b/g, (term) => WEB_TERMS[term])
 
     out = out.replace(/(?<=[^\W_])_+(?=[^\W_])/g, " ")
 
-    for (const [pattern, replacement] of DOMAIN_TERMS) out = out.replace(pattern, replacement)
-
-    out = replaceWords(out, PRONUNCIATION, "")
-    out = replaceWords(out, DEVELOPER_WORDS, "i")
+    out = applyTerms(out, AFTER_NORMALIZATION_EXACT)
+    out = applyTerms(out, AFTER_NORMALIZATION)
 
     out = out.replace(
       /(?<![\w/.-])[A-Z]{2,8}(?![\w/-]|\.[A-Za-z0-9])/g,
       (word) => {
         if (UPPERCASE_WORDS.has(word)) return word
         if (word.length >= 6 && /^[A-F]+$/.test(word)) return word
-        return [...word].map((letter) => LETTER_NAMES[letter]).join(" ")
+        return spellLetters(word)
       },
     )
 
@@ -348,10 +501,6 @@ export function applySpeechRules(text: string, options: SpeechRuleOptions = {}):
       out = out.replace(/\b([1-5])[xX]{2}\b/g, (_, digit: string) => `${HTTP_STATUS_DIGITS[Number(digit) - 1]} xis xis`)
     }
 
-    return out
-      .replace(/[ \t]+/g, " ")
-      .replace(/ *\n */g, "\n")
-      .replace(/\s+([,.!?;:])/g, "$1")
-      .trim()
+    return tidySpacing(out)
   })
 }

@@ -31,19 +31,21 @@ const KEPT = [
   ["8 · termo do domínio internal", "internal", "intârnal"],
   ["8 · termo do domínio Contestation", "Contestation", "contêsteichan"],
   ["8 · termo do domínio PHPStan", "PHPStan", "pê agá pê stén"],
-  ["6 · pronúncia GPU", "GPU", "gê pê u"],
-  ["6 · pronúncia RPC", "RPC", "érre pê cê"],
+  ["6 · pronúncia GPU", "GPU", "gêpêu"],
+  ["6 · pronúncia RPC", "RPC", "érrepêcê"],
   ["6 · pronúncia IDs antes de ID", "IDs", "i dês"],
+  ["6 · várias siglas exatas na mesma frase", "ID, GPU e PR", "i dê, gêpêu e pê érre"],
   ["6 · src lido como source", "src", "sórs"],
   ["31 · termo de dev deploy", "deploy", "diplói"],
   ["31 · termo de dev build", "build", "bíld"],
   ["31 · termo de dev docker", "Docker", "dóquer"],
   ["31 · termo de dev com maiúscula", "Deploy", "diplói"],
-  ["34 · sigla isolada", "RPC", "érre pê cê"],
+  ["34 · sigla isolada", "RPC", "érrepêcê"],
   ["33 · whitelist não soletra", "PENDING", "PENDING"],
   ["33 · whitelist não soletra GET", "GET", "GET"],
   ["33 · CUDA pronunciado como palavra", "CUDA", "CUDA"],
   ["33 · hexadecimal não é sigla", "DEADBE", "DEADBE"],
+  ["41 · IA é soletrada, nunca undefined", "IA", "i á"],
 ]
 
 for (const [name, input, expected] of KEPT) {
@@ -131,4 +133,48 @@ test("architecture expansion spells letters and leaves numeric groups for the no
   for (const text of ["my_arm64", "arm64worker", "x86_64-linux-gnu", "src/arm64.ts", "https://example.com/arm64", "9a29792", "RTX4070", "SHA-256"]) {
     assert.equal(expandArchitectures(text), text)
   }
+})
+
+test("Apple nomenclature · devices, chips and systems", () => {
+  const cases = [
+    ["Apple", "Épou"],
+    ["Mac", "méqui"],
+    ["MacBook", "méqui búqui"],
+    ["iMac", "ai méqui"],
+    ["iPhone", "aifôun"],
+    ["iPad", "aipédi"],
+    ["Apple Watch", "Épou uótch"],
+    ["Apple Silicon", "Épou sílicom"],
+    ["AirPods", "ér póds"],
+    ["Vision Pro", "víjan pró"],
+    ["M1", "éme um"],
+    ["M2", "éme dois"],
+    ["M3", "éme três"],
+    ["M4", "éme quatro"],
+    ["iOS", "ái óés"],
+    ["iPadOS", "aipédi ôés"],
+    ["macOS", "méqui ôés"],
+    ["watchOS", "uótch ôés"],
+    ["tvOS", "tivi ôés"],
+    ["visionOS", "víjan ôés"],
+    ["Darwin", "dárvin"],
+    ["Rosetta", "rozêta"],
+  ]
+  for (const [input, expected] of cases) assert.equal(applySpeechRules(input), expected)
+})
+
+test("Apple nomenclature · developer tools", () => {
+  const cases = [
+    ["Swift", "suífti"],
+    ["SwiftUI", "suífti iu ái"],
+    ["Xcode", "équiz côud"],
+    ["Objective-C", "obdjétivi cê"],
+    ["App Store", "ép stór"],
+    ["TestFlight", "téstiflait"],
+  ]
+  for (const [input, expected] of cases) assert.equal(applySpeechRules(input), expected)
+})
+
+test("Apple nomenclature · MAC address stays an acronym", () => {
+  assert.equal(applySpeechRules("MAC e Mac"), "ême a cê e méqui")
 })

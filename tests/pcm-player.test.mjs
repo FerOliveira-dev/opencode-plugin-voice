@@ -53,6 +53,7 @@ test("PCM player starts before EOF, pauses, holds FIFO until audio ends and canc
       const createSignal = (initial) => { let value = initial; return [() => value, (next) => value = next] };
       const readSettings = () => ({tts:{engine:"libra",volume:50}});
       const playbackHold = () => undefined;
+      const withDeadline = async (operation) => operation();
       const speakPrepare = async () => ({id:"stream",url:"http://test/pcm"});
       const speakCancel = async () => ({});
       const debugLog = async () => ({});

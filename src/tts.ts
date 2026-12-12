@@ -5,7 +5,7 @@ import { marked, type Token } from "marked"
 import { initSync } from "../tools/tts-normalize/tts_normalize.js"
 import { synthesizePocket } from "./pocket"
 import type { TtsSettings } from "./settings"
-import { applySpeechRules, expandArchitectures, expandSymbols, expandUnits } from "./speech-rules"
+import { applyBeforeNormalization, applySpeechRules, expandArchitectures, expandSymbols, expandUnits, speakCharacter } from "./speech-rules"
 
 /**
  * Text normalization is delegated to tts-normalize (MIT, WebAssembly), the
@@ -22,16 +22,10 @@ function wasmPath(): string {
 
 const normalizer = initSync(readFileSync(wasmPath()))
 
-const HASH_CHARACTER_NAMES: Record<string, string> = {
-  "0": "zero", "1": "um", "2": "dois", "3": "três", "4": "quatro",
-  "5": "cinco", "6": "seis", "7": "sete", "8": "oito", "9": "nove",
-  a: "a", b: "bê", c: "cê", d: "dê", e: "ê", f: "éfe",
-}
-
 /** Only a whole hexadecimal inline-code span is treated as a spoken hash. */
 function spellInlineHash(text: string): string {
   if (!/^[a-f\d]{7,64}$/i.test(text)) return text
-  return [...text.toLowerCase()].map((character) => HASH_CHARACTER_NAMES[character]).join(", ")
+  return [...text.toLowerCase()].map(speakCharacter).join(", ")
 }
 
 function collect(tokens: Token[], out: string[], spellHashes: boolean): void {
@@ -103,24 +97,18 @@ export function normalizeForSpeech(text: string, language = "pt-BR"): string {
   return normalizer.normalize(text, isPortuguese(locale) ? "pt-BR" : locale)
 }
 
-function prepareKnownSpeechTerms(text: string): string {
-  return text
-    .replace(/\bNode\.js\b/gi, "Nôde")
-    .replace(/\bNode\b/gi, "Nôde")
-    // The algorithm separator must not keep its numeric suffix as an identifier.
-    .replace(/\bSHA-(?=\d+\b)/gi, "SHA ")
-}
-
-/** A single Enter is a spoken comma; blank lines remain paragraph breaks. */
+/** A line break closes the previous sentence with a full stop, so Libra pauses. */
 function addLineBreakPauses(text: string): string {
-  return text.replace(/[ \t]*\n+[ \t]*/g, (boundary, offset: number) => {
+  const withStops = text.replace(/[ \t]*\n+[ \t]*/g, (boundary, offset: number) => {
     const lineBreaks = (boundary.match(/\n/g) ?? []).length
     const before = text.slice(0, offset).trimEnd()
     const after = text.slice(offset + boundary.length).trimStart()
     if (!before || !after) return boundary
-    if (lineBreaks > 1) return "\n\n"
-    return /[,;:.!?…]$/.test(before) ? "\n" : ",\n"
+    const stop = /[.!?…]$/.test(before) ? "" : "."
+    return `${stop}${lineBreaks > 1 ? "\n\n" : "\n"}`
   })
+  // A comma, semicolon or colon right before the inserted stop would read as two pauses.
+  return withStops.replace(/([,;:]+)[ \t]*(?=\.)/g, "")
 }
 
 /**
@@ -130,10 +118,10 @@ function addLineBreakPauses(text: string): string {
  */
 export function cleanForSpeech(text: string, language = "pt-BR"): string {
   const portuguese = isPortuguese(language)
-  const prepared = portuguese ? prepareKnownSpeechTerms(text) : text
-  const prose = addLineBreakPauses(markdownProse(prepared, portuguese))
+  const prose = addLineBreakPauses(markdownProse(text, portuguese))
   if (!portuguese) return normalizeForSpeech(prose, language).trim()
-  return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(expandArchitectures(prose))), language))
+  const prepared = applyBeforeNormalization(prose)
+  return applySpeechRules(normalizeForSpeech(expandUnits(expandSymbols(expandArchitectures(prepared))), language))
 }
 
 function splitLongSentence(sentence: string, maxChars: number): string[] {

@@ -1,6 +1,6 @@
 import { createEffect, createRoot } from "solid-js"
 import type { Context } from "@opencode/plugin/gui"
-import { assistantText } from "./client"
+import { selectedMessageText, type MessageLite } from "../service"
 import { playerPhase, type ReadingSource } from "./player"
 import { enqueueReading, readingQueue, cancelReadings, type Reading } from "./read-queue"
 import { errorMessage } from "./error-message"
@@ -85,13 +85,17 @@ export function installMessageButtons(ctx: Context): () => void {
           }
           const sessionID = currentSession.id
           const sessionKey = currentSession.key
+          const client = currentSession.server.client
           const messageID = /^(.*):text:\d+$/.exec(partID)![1]!
           try {
             enqueueReading({
               id: `${sessionKey}|${partID}`, ctx, source: { sessionKey, messageID, partID }, automatic: false,
               load: async () => {
-                const found = await assistantText(ctx, sessionID, partID)
-                if (found.messageID !== messageID) throw new Error("A resposta selecionada não está disponível para leitura.")
+                // Read the message by id, not from the compaction context window:
+                // replies older than the last compaction are no longer in it.
+                const message = await client.session.message.get({ sessionID, messageID })
+                const found = message.type === "assistant" ? selectedMessageText(message as MessageLite, partID) : undefined
+                if (!found || found.messageID !== messageID) throw new Error("A resposta selecionada não está disponível para leitura.")
                 return found.text
               },
             })

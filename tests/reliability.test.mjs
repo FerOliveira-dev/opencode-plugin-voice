@@ -11,7 +11,7 @@ const { transcribeDraft } = await load("src/gui/transcription-job.ts")
 const { Recorder } = await load("src/gui/recorder.ts")
 const { submitComposer } = await load("src/gui/composer-submit.ts")
 const { withDeadline } = await load("src/gui/deadline.ts")
-const { selectedAssistantText } = await load("src/service.ts")
+const { selectedAssistantText, selectedMessageText } = await load("src/service.ts")
 
 test("read-aloud selects the exact older response and text ordinal, not the latest reply or reasoning", () => {
   const messages = [
@@ -24,6 +24,16 @@ test("read-aloud selects the exact older response and text ordinal, not the late
   assert.equal(selectedAssistantText(messages, "old:text:2"), undefined)
   assert.equal(selectedAssistantText(messages, "missing:text:0"), undefined)
   assert.equal(selectedAssistantText(messages, "user:text:0"), undefined)
+})
+
+test("read-aloud selects one message by id, so replies before the last compaction still work", () => {
+  const message = { id: "old", type: "assistant", content: [{ type: "reasoning", text: "private thought" }, { type: "text", text: "first" }, { type: "text", text: "second" }] }
+  assert.deepEqual(selectedMessageText(message, "old:text:1"), { messageID: "old", text: "second" })
+  assert.equal(selectedMessageText(message, "old:reasoning:0"), undefined)
+  assert.equal(selectedMessageText(message, "old:text:2"), undefined)
+  assert.equal(selectedMessageText(message, "other:text:0"), undefined)
+  assert.equal(selectedMessageText(undefined, "old:text:0"), undefined)
+  assert.equal(selectedMessageText({ id: "old", type: "user", content: [{ type: "text", text: "user" }] }, "old:text:0"), undefined)
 })
 
 test("deadline releases the caller even when the transport ignores cancellation", async () => {
