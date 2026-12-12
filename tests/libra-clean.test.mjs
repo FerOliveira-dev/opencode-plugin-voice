@@ -107,6 +107,8 @@ test("hash spelling leaves plain text, other inline code and Markdown stripping 
 test("technical terms use their curated spoken forms after normalization", () => {
   assert.equal(cleanForSpeech("Node e Node.js."), "Nôde e Nôde.")
   assert.equal(cleanForSpeech("GitHub"), "guitirrâbe")
+  assert.equal(cleanForSpeech("git e Git."), "guiti e guiti.")
+  assert.equal(cleanForSpeech("Git e GitHub."), "guiti e guitirrâbe.")
   assert.equal(cleanForSpeech("Hugging Face"), "Râguim Feice")
   assert.equal(cleanForSpeech("Python"), "páitom")
   assert.equal(cleanForSpeech("PyTorch"), "paitórti")
@@ -196,7 +198,7 @@ test("Portuguese corrections require an explicitly Portuguese language", () => {
 
 test("other languages never receive manual Portuguese pronunciation or preprocessing", () => {
   const samples = [
-    "Node Node.js setup commit typecheck GitHub Python PyTorch Hugging Face model tokenizer toolkit CUDA C++ venv cpp",
+    "Node Node.js setup commit typecheck git GitHub Python PyTorch Hugging Face model tokenizer toolkit CUDA C++ venv cpp",
     "SHA-256 ARM64 AArch64 RISC-V x86_64 `9a29792`",
     "`1234567` and `abcdefa`",
     "3 GB, 2 min, v1.2.3, src/tts.ts, a!=b, CPU GPU MLX",

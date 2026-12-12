@@ -107,6 +107,7 @@ const DOMAIN_TERMS: [RegExp, string][] = [
   [/\bCMake\b/gi, "cê mêique"],
   [/\bPyTorch\b/gi, "paitórti"],
   [/\bGitHub\b/gi, "guitirrâbe"],
+  [/\bgit\b/gi, "guiti"],
   [/\bmodel\b/gi, "mó dêl"],
   [/\bcodec\b/gi, "códec"],
   [/\btokenizer\b/gi, "toquenáizer"],
